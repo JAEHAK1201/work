@@ -1,7 +1,7 @@
 // 선택과목 교실 배치 엔진
 // - 수업 하나 = 선생님 · 학년 · 블록(A, B, C … 시간표에 적은 알파벳). 수업은 그 블록의 모든 시간에 같은 교실을 씀(수업-교실 고정)
 // - 같은 시간에 한 교실은 한 수업만 (2·3학년 블록 시간이 겹치면 두 학년이 교실을 나눠 가짐)
-// - 점수: 배정된 수업 수 ≫ 희망 교실 > 희망 층 > 희망 교실과 같은 층 > 같은 선생님은 같은 교실
+// - 점수: 배정된 수업 수 ≫ 신청 교실 > 신청 교실과 같은 층 > 같은 선생님은 같은 교실
 // - 학급 교실은 그 교실을 신청한 수업에만 쓰고(비어 있는 시간일 때), 나머지는 못 넣은 수업의 대안으로만 알려 줌
 //   (학급 교실은 그 학년이 선택과목 블록이거나 수업이 없는 시간에만 비어 있음)
 const Solver = (() => {
@@ -10,7 +10,7 @@ const Solver = (() => {
   const BLOCKS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');   // 블록 이름은 알파벳 한 글자
   const GRADES = ['2', '3'];
   const FLOORS = ['3', '4', '5'];
-  const W = { ASSIGN: 1000, ROOM: 100, FLOOR: 20, NEAR: 6, SAME: 4 };
+  const W = { ASSIGN: 1000, ROOM: 100, FLOOR: 20, SAME: 4 };
   const isBlock = v => typeof v === 'string' && /^[A-Z]$/.test(v);
   const rnd = n => (Math.random() * n) | 0;
   function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -52,8 +52,9 @@ const Solver = (() => {
     if (!r) return 0;
     let v = W.ASSIGN;
     if (l.prefRoom && r.id === l.prefRoom) v += W.ROOM;
-    if (l.prefFloor && r.floor === l.prefFloor) v += W.FLOOR;
-    else if (!l.prefFloor && l.prefRoom) { const pf = byId.get(l.prefRoom)?.floor; if (pf && r.floor === pf) v += W.NEAR; }
+    // 신청 교실과 같은 층이면 그다음으로 좋음 (3층 교실을 신청했으면 다른 3층 교실도 괜찮다고 봄)
+    const want = l.prefFloor || byId.get(l.prefRoom)?.floor;
+    if (want && r.floor === want) v += W.FLOOR;
     return v;
   }
   // 이 교실을 자동 배치에 쓸 수 있는가: 일반 교과교실, 또는 (특별실을 쓰기로 했거나 그 특별실을 희망한 수업)
@@ -204,11 +205,11 @@ const Solver = (() => {
       let note = '';
       if (l.prefRoom && !ids.includes(l.prefRoom)) {
         const pr = byId.get(l.prefRoom);
-        if (!pr) note = '희망 교실이 교실 목록에 없어요';
+        if (!pr) note = '신청 교실이 교실 목록에 없어요';
         else {
           const cf = conflictsFor(pr, l);
-          note = cf.length ? `희망 ${pr.name}: ` + cf.slice(0, 2).map(c => `${c.s} ${c.why}`).join(', ') + (cf.length > 2 ? ` 외 ${cf.length - 2}` : '')
-            : (ids.length ? '' : `희망 ${pr.name}은 비어 있어요`);
+          note = cf.length ? `신청 ${pr.name}: ` + cf.slice(0, 2).map(c => `${c.s} ${c.why}`).join(', ') + (cf.length > 2 ? ` 외 ${cf.length - 2}` : '')
+            : (ids.length ? '' : `신청 ${pr.name}은 비어 있어요`);
         }
       }
       return { l, by, rooms: rs, status, note, want };

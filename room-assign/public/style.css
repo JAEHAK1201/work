@@ -274,3 +274,10 @@ input.flin.wide{width:60px;font-size:15px;padding:5px 8px}
 .rv tr.warnrow td{background:#FFFBEA}
 .rv input.sj{width:150px}
 .rv input.nm{width:150px}
+/* 신청 넣기 창 */
+.cegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:10px}
+.pickrow{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:6px 0}
+.pickrow .g{width:48px;font-weight:700;font-size:13.5px}
+.pk{width:36px;height:34px;border:1.6px solid var(--line-strong);background:#fff;border-radius:9px;font-weight:800;color:var(--muted)}
+.pk.on{border-color:var(--ink);box-shadow:var(--hard-sm)}
+.pk.miss{border-style:dashed;color:var(--coral-text)}
