@@ -281,3 +281,4 @@ input.flin.wide{width:60px;font-size:15px;padding:5px 8px}
 .pk{width:36px;height:34px;border:1.6px solid var(--line-strong);background:#fff;border-radius:9px;font-weight:800;color:var(--muted)}
 .pk.on{border-color:var(--ink);box-shadow:var(--hard-sm)}
 .pk.miss{border-style:dashed;color:var(--coral-text)}
+#undoBtn{border-color:var(--violet-text);color:var(--violet-text);background:var(--violet-soft)}

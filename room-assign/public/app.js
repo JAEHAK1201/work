@@ -81,10 +81,33 @@
   const analysis = () => S.an || (S.an = Solver.analyze(S.D, S.D.result?.assign || {}));
   const stale = () => S.D.result && S.D.result.sig !== sig(S.D);
   const floorName = f => f ? `${f}층` : '층 모름';
+  // 되돌리기: 자료를 통째로 바꾸기 직전 상태를 한 번 기억 (이 브라우저에 저장)
+  const UNDO_KEY = 'ra-undo';
+  function remember(label) {
+    const u = { year: S.year, label, at: Date.now(), D: clone(S.D) };
+    S.undo = u; try { localStorage.setItem(UNDO_KEY, JSON.stringify(u)); } catch {}
+  }
+  function loadUndo() { try { S.undo = JSON.parse(localStorage.getItem(UNDO_KEY)) || null; } catch { S.undo = null; } }
+  function showUndo() {
+    const u = S.undo, b = $('#undoBtn');
+    b.hidden = !(u && u.year === S.year);
+    if (!b.hidden) b.textContent = `↶ 되돌리기 (${u.label} 전)`;
+  }
+  async function undo() {
+    const u = S.undo; if (!u) return;
+    if (!await ask(`${u.label} 전으로 되돌릴까요?\n(${new Date(u.at).toLocaleString('ko-KR')}에 기억해 둔 자료)`, { ok: '되돌리기' })) return;
+    const now = clone(S.D);
+    S.D = normalize(u.D);
+    S.undo = { year: S.year, label: '되돌리기', at: Date.now(), D: now };   // 되돌린 것도 다시 되돌릴 수 있게
+    try { localStorage.setItem(UNDO_KEY, JSON.stringify(S.undo)); } catch {}
+    changed(); toast('되돌렸어요.');
+  }
 
   // ───────────── 시작 · 로그인 ─────────────
   async function boot() {
     S.api = await Store.init();
+    loadUndo();
+    $('#undoBtn').onclick = undo;
     $('#modeTag').hidden = S.api.mode !== 'mock';
     $('#sampleBtn').hidden = S.api.mode !== 'mock';
     S.api.onUser(u => u ? enter(u) : showLogin(''));
@@ -148,6 +171,7 @@
     $('#view').innerHTML = v === 'tt' ? vTT() : v === 'rooms' ? vRooms() : v === 'lessons' ? vLessons() : vResult();
   }
   function renderTop() {
+    showUndo();
     const bs = bslots(), nb = GRADES.reduce((a, g) => a + BLOCKS.filter(b => bs[g][b].length).length, 0);
     const cnt = { tt: `블록 ${nb}`, rooms: `${rooms().length}개`, lessons: `${S.D.lessons.length}개`,
       result: S.D.result ? (() => { const st = analysis().stats; return `${st.placed + st.alt}/${st.total}`; })() : '' };
@@ -438,7 +462,7 @@
     (gr ? $('#ceT') : $('#ceQuick')).focus();
     const enter = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('#ceSave').click(); } };
     ['#ceQuick', '#ceT', '#ceS'].forEach(s => $(s).onkeydown = enter);
-    if (gr) $('#ceDel').onclick = () => { S.D.lessons = S.D.lessons.filter(l => gkey(l) !== key); closeModal(); changed(); };
+    if (gr) $('#ceDel').onclick = () => { remember(`${gr.teacher} 신청 지우기`); S.D.lessons = S.D.lessons.filter(l => gkey(l) !== key); closeModal(); changed(); };
     $('#ceSave').onclick = () => {
       if (!pick.size) { toast('블록을 골라 주세요.'); return; }
       if (!room) { toast('교실을 골라 주세요.'); return; }
@@ -524,6 +548,7 @@
           const m = /^home-(\d)-(\d+)$/.exec(v); if (m && +S.D.grades[m[1]].classes < +m[2]) S.D.grades[m[1]].classes = +m[2];
         }
       });
+      remember(replace ? '신청표 바꿔 넣기' : '신청표 붙여 넣기');
       if (replace) { S.D.lessons = []; S.D.result = null; }
       const cells = {}, made = [];
       let skipped = 0;
@@ -729,13 +754,14 @@
       case 'delRoom': {
         const r = roomById(id), used = S.D.lessons.filter(l => l.prefRoom === id);
         if (!await ask(`${r.name} 교실을 지울까요?${used.length ? `\n이 교실 신청 ${used.length}개는 '교실 안 정함'으로 옮겨져요.` : ''}`, { ok: '지우기', danger: true })) break;
+        remember(`${r.name} 지우기`);
         S.D.rooms = rooms().filter(x => x.id !== id); used.forEach(l => l.prefRoom = '');
         closeModal();
         changed(); break;
       }
       case 'delLesson': { const l = L(); if (!await ask(`${l.teacher} 선생님 ${l.grade}학년 ${l.block} 수업을 지울까요?`, { ok: '지우기', danger: true })) break; S.D.lessons = S.D.lessons.filter(x => x.id !== id); changed(); break; }
       case 'run': run(); break;
-      case 'clearResult': if (await ask('배치 결과와 고정한 교실을 모두 지울까요?', { ok: '지우기', danger: true })) { S.D.result = null; changed(); } break;
+      case 'clearResult': if (await ask('배치 결과와 고정한 교실을 모두 지울까요?', { ok: '지우기', danger: true })) { remember('결과 지우기'); S.D.result = null; changed(); } break;
       case 'lock': {
         const R = S.D.result; R.locked ||= {}; R.kind ||= {};
         if (R.locked[id]) { delete R.locked[id]; delete R.kind[id]; }
@@ -791,7 +817,7 @@
       const j = JSON.parse(await f.text()), d = j.data || j;
       if (!d.grades || !Array.isArray(d.rooms) || !Array.isArray(d.lessons)) throw new Error('교실 배치 백업 파일이 아니에요');
       if (!await ask(`${j.year ? j.year + '학년도 ' : ''}백업으로 지금(${S.year}학년도) 자료를 바꿀까요?`, { ok: '바꾸기' })) return;
-      S.D = normalize(d); changed(); toast('백업을 불러왔어요.');
+      remember('백업 불러오기'); S.D = normalize(d); changed(); toast('백업을 불러왔어요.');
     } catch (err) { toast('불러오지 못했어요: ' + err.message); }
   };
   $('#copyBtn').onclick = async () => {
@@ -811,6 +837,7 @@
         <div class="row end"><button class="btn primary" id="cpGo">가져오기</button></div>`);
       $('#cpGo').onclick = async () => {
         const [y, t] = $('#cpFrom').value.split('|'), src = normalize(await S.api.getTerm(y, t));
+        remember('지난 자료 가져오기');
         const D = S.D;
         if ($('#cpTT').checked) { D.periods = src.periods; D.grades = src.grades; }
         if ($('#cpRooms').checked) { D.rooms = src.rooms; D.useSpecial = src.useSpecial; }
@@ -833,7 +860,8 @@
     };
   };
   $('#sampleBtn').onclick = async () => {
-    if ((S.D.rooms.length || S.D.lessons.length) && !await ask('지금 자료를 예시 자료로 바꿀까요?\n(미리보기 모드에서만 보이는 버튼이에요)', { ok: '바꾸기' })) return;
+    if (!S.fresh && !await ask('지금 입력한 자료를 예시 자료로 바꿀까요?\n지금 자료는 위의 ↶ 되돌리기로 다시 살릴 수 있어요.', { ok: '예시로 바꾸기', danger: true })) return;
+    if (!S.fresh) remember('예시 자료 넣기');
     S.D = normalize(sample()); changed(); S.view = 'result'; render(); toast('예시 자료를 넣었어요. 배치 시작을 눌러 보세요.');
   };
   function sample() {
