@@ -7,7 +7,7 @@
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const byName = (a, b) => String(a).localeCompare(String(b), 'ko', { numeric: true });
   const { DAYS, BLOCKS, GRADES, FLOORS } = Solver;
-  const TERMS = ['1학기', '2학기'];
+  const TERM = '기본';   // 학기 구분 없이 학년도마다 자료 하나 (매 학기 새로 작업)
   const STEPS = [['tt', '시간표'], ['rooms', '교실'], ['lessons', '수업 · 희망'], ['result', '배치']];
   const SPECIAL_FLOORS = ['', '1', '2', '3', '4', '5', '6'];
   const STATUS = { pref: '희망 교실', floor: '희망 층', other: '다른 교실', any: '배정', home: '학급 교실', split: '나눠 쓰기', none: '미배정' };
@@ -24,9 +24,14 @@
 
   const S = {
     api: null, user: null, owner: false, year: null, term: null, D: null, fresh: false,
-    view: localStorage.getItem('ra-view') || 'tt', brush: 'A', etc: '자치 동아',
+    view: localStorage.getItem('ra-view') || 'tt', etc: '자치 동아', sel: null,
     draft: { grade: '2', block: 'A', prefFloor: '' }, an: null, running: false,
   };
+
+  // 블록 색: 알파벳마다 다른 파스텔 (A→하늘, B→노랑 … 12색을 돌려 씀)
+  const BLOCK_COLORS = [['#DDEEFA', '#2B5F8C'], ['#FBF1CF', '#7D5A0B'], ['#FBE4E1', '#A23E34'], ['#E3F3E0', '#2F6B3A'], ['#EFE6FF', '#5B3E99'], ['#DCF3F0', '#1F6B63'],
+    ['#FDE6D2', '#8A4A12'], ['#FBE0EE', '#9A2F66'], ['#EEF4CF', '#55650C'], ['#D9EBF3', '#1E5E78'], ['#E6E3F7', '#463D8F'], ['#F1E8DC', '#6B5134']];
+  (() => { const st = document.createElement('style'); st.textContent = BLOCKS.map((b, i) => { const [bg, fg] = BLOCK_COLORS[i % BLOCK_COLORS.length]; return `.b${b}{background:${bg}!important;color:${fg}}`; }).join('\n'); document.head.appendChild(st); })();
 
   // ───────────── 공통 ─────────────
   function toast(m) { $('#toast').innerHTML = `<div class="toast">${esc(m)}</div>`; clearTimeout(toast.t); toast.t = setTimeout(() => $('#toast').innerHTML = '', 2600); }
@@ -107,11 +112,11 @@
     if (!S.owner && !(access.emails || []).includes(u.email)) { showLogin(`${u.email} 계정은 등록되어 있지 않아요. 관리자에게 등록을 부탁하세요.`); return; }
     $('#login').hidden = true; $('#loading').hidden = true; $('#app').hidden = false;
     $('#who').textContent = u.email; $('#logoutBtn').hidden = S.api.mode === 'mock'; $('#accessBtn').hidden = !S.owner || S.api.mode === 'mock';
-    const [dy, dt] = defaultYT();
+    const [dy] = defaultYT();
     const years = [...new Set([...(await S.api.listYears()), String(+dy - 1), dy, String(+dy + 1)])].sort();
-    const sy = localStorage.getItem('ra-year'), stt = localStorage.getItem('ra-term');
+    const sy = localStorage.getItem('ra-year');
     S.year = years.includes(sy) ? sy : dy;
-    S.term = TERMS.includes(stt) ? stt : dt;
+    S.term = TERM;
     $('#year').innerHTML = years.map(y => `<option value="${y}" ${y === S.year ? 'selected' : ''}>${y}</option>`).join('');
     await loadTerm();
   }
@@ -143,30 +148,25 @@
     $('#view').innerHTML = v === 'tt' ? vTT() : v === 'rooms' ? vRooms() : v === 'lessons' ? vLessons() : vResult();
   }
   function renderTop() {
-    $('#termTabs').innerHTML = TERMS.map(t => `<button class="tab ${t === S.term ? 'on' : ''}" data-term="${t}">${t}</button>`).join('');
     const bs = bslots(), nb = GRADES.reduce((a, g) => a + BLOCKS.filter(b => bs[g][b].length).length, 0);
     const cnt = { tt: `블록 ${nb}`, rooms: `${rooms().length}개`, lessons: `${S.D.lessons.length}개`,
       result: S.D.result ? (() => { const st = analysis().stats; return `${st.placed + st.alt}/${st.total}`; })() : '' };
     $('#steps').innerHTML = STEPS.map(([k, n], i) => `<button class="step ${k === S.view ? 'on' : ''}" data-view="${k}"><b>${i + 1}</b>${n}<span class="cnt">${cnt[k]}</span></button>`).join('');
   }
-  $('#termTabs').onclick = async e => { const b = e.target.closest('[data-term]'); if (!b || b.dataset.term === S.term) return; await flush(); S.term = b.dataset.term; localStorage.setItem('ra-term', S.term); loadTerm(); };
   $('#steps').onclick = e => { const b = e.target.closest('[data-view]'); if (!b) return; S.view = b.dataset.view; localStorage.setItem('ra-view', S.view); render(); window.scrollTo({ top: 0 }); };
 
   // ───── ① 시간표 ─────
-  const cellCls = v => !v ? 'cls' : v === '-' ? 'none' : BLOCKS.includes(v) ? 'b' + v : 'etc';
-  const cellTip = v => !v ? '학급 수업 (학급 교실 사용 불가)' : v === '-' ? '수업 없음' : BLOCKS.includes(v) ? `${v}블록 선택과목` : `${v} (학급 교실 사용 불가)`;
+  const isB = Solver.isBlock;
+  const cellCls = v => !v ? 'cls' : v === '-' ? 'none' : isB(v) ? 'b' + v : 'etc';
+  const cellTip = v => !v ? '학급 수업 (학급 교실 사용 불가)' : v === '-' ? '수업 없음' : isB(v) ? `${v}블록 선택과목` : `${v} (학급 교실 사용 불가)`;
   function vTT() {
-    const brushes = [['', '학급 수업', 'cls'], ...BLOCKS.map(b => [b, b, 'b' + b]), ['#', '기타', 'etc'], ['-', '수업 없음', 'none']];
     return `
-    ${S.fresh ? `<div class="msg info">새 학기예요. 보내 주신 <b>2학년 시간표</b>를 미리 넣어 두었어요. 맞게 고치고 3학년 블록을 칠해 주세요. 이전 학기 자료가 있으면 위의 <b>다른 학기에서 가져오기</b>를 써도 돼요.</div>` : ''}
+    ${S.fresh ? `<div class="msg info">새 자료예요. 보내 주신 <b>2학년 시간표</b>를 미리 넣어 두었어요. 맞게 고치고 3학년 블록을 적어 주세요. 지난 학년도 자료가 있으면 위의 <b>지난 자료 가져오기</b>를 써도 돼요.</div>` : ''}
     <section class="card">
       <h2><b>1</b> 학년별 시간표 <small>한 학년의 모든 반이 같은 블록으로 움직여요</small></h2>
-      <div class="palette">
-        ${brushes.map(([v, n, c]) => `<button class="pen ${c} ${S.brush === v ? 'on' : ''}" data-act="brush" data-v="${esc(v)}">${esc(n)}</button>`).join('')}
-        ${S.brush === '#' ? `<input id="etcLabel" class="inp sm" value="${esc(S.etc)}" placeholder="예: 자치 동아">` : ''}
-      </div>
-      <p class="hint">위에서 고른 뒤 칸을 누르거나 끌어서 칠하세요. 같은 것으로 한 번 더 누르면 빈칸이 돼요.
-        <b>빈칸</b>은 학급이 자기 교실에서 수업하는 시간이라 그 학급 교실은 쓸 수 없어요. <b>기타</b>(자치·동아리 등)도 학급 교실을 쓰지 않아요.</p>
+      <p class="hint"><b>칸을 누르고 키보드로 A, B, C…</b>를 치세요. 새 글자마다 새 색이 붙고 아래 목록도 늘어나요.
+        지우기 <b>Backspace</b> · 칸 이동 <b>방향키</b> · <b>마우스 오른쪽 버튼</b>으로 <b>기타</b>(자치·동아리 등)와 <b>수업 없음</b>(사선)을 넣어요.<br>
+        빈칸 = 학급이 자기 교실에서 수업하는 시간이라 그 학급 교실은 쓸 수 없어요. 기타 시간도 학급 교실을 쓰지 않아요.</p>
       <div class="ttwrap">${GRADES.map(ttTable).join('')}</div>
       <div class="ttset"><label class="fld">하루 교시 수 <select data-f="periods">${[5, 6, 7, 8, 9].map(p => `<option ${p === +S.D.periods ? 'selected' : ''}>${p}</option>`).join('')}</select></label></div>
     </section>`;
@@ -175,11 +175,11 @@
     const G = S.D.grades[g], P = +S.D.periods, bs = bslots()[g];
     const nl = b => S.D.lessons.filter(l => l.grade === g && l.block === b).length;
     let h = `<div><table class="tt"><thead><tr><th rowspan="2"></th><th colspan="5" class="gh">${g}학년</th></tr><tr>${DAYS.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>`;
-    for (let p = 1; p <= P; p++) h += `<tr><th>${p}</th>${DAYS.map(d => { const v = G.grid[d + p] || ''; return `<td class="${cellCls(v)}" data-g="${g}" data-s="${d + p}" title="${esc(cellTip(v))}">${v === '-' ? '' : esc(v)}</td>`; }).join('')}</tr>`;
+    for (let p = 1; p <= P; p++) h += `<tr><th>${p}</th>${DAYS.map(d => { const v = G.grid[d + p] || ''; return `<td class="${cellCls(v)}${S.sel?.g === g && S.sel?.s === d + p ? ' sel' : ''}" data-g="${g}" data-s="${d + p}" title="${esc(cellTip(v))}">${v === '-' ? '' : esc(v)}</td>`; }).join('')}</tr>`;
     h += `</tbody></table>
-      <div class="bsums">${BLOCKS.map(b => bs[b].length
+      <div class="bsums">${BLOCKS.filter(b => bs[b].length || nl(b)).map(b => bs[b].length
         ? `<span class="bsum"><i class="dot b${b}">${b}</i>${bs[b].join(' · ')} <em>${bs[b].length}시간 · 수업 ${nl(b)}</em></span>`
-        : `<span class="bsum miss"><i class="dot">${b}</i>없음${nl(b) ? ` <em class="err">수업 ${nl(b)}개가 기다려요</em>` : ''}</span>`).join('')}</div>
+        : `<span class="bsum miss"><i class="dot">${b}</i>시간표에 없음 <em class="err">수업 ${nl(b)}개가 기다려요</em></span>`).join('') || '<span class="empty">아직 적은 블록이 없어요</span>'}</div>
       <div class="ttset">
         <label class="fld">반 수 <input type="number" min="0" max="20" data-f="classes" data-g="${g}" value="${+G.classes || 0}"></label>
         <label class="fld">학급 교실 층 <select data-f="hfloor" data-g="${g}">${['', '2', '3', '4', '5'].map(f => `<option value="${f}" ${f === (G.floor || '') ? 'selected' : ''}>${f ? f + '층' : '모름'}</option>`).join('')}</select></label>
@@ -187,33 +187,61 @@
       </div></div>`;
     return h;
   }
-  // 칠하기 (누르고 끌기, 터치도)
-  let paint = null;
-  function paintCell(td) {
-    if (!td || td.dataset.g !== paint.g) return;
-    const grid = S.D.grades[td.dataset.g].grid, s = td.dataset.s, v = paint.value;
+  // 칸 고르기 · 키보드로 적기 · 오른쪽 버튼 메뉴
+  function setCell(g, s, v) {
+    const grid = S.D.grades[g].grid;
     if ((grid[s] || '') === v) return;
     if (v) grid[s] = v; else delete grid[s];
-    td.className = cellCls(v); td.textContent = v === '-' ? '' : v; td.title = cellTip(v);
-    paint.did = true;
+    changed();
   }
-  document.addEventListener('pointerdown', e => {
+  function selectCell(g, s) {
+    S.sel = { g, s };
+    document.querySelectorAll('table.tt td.sel').forEach(x => x.classList.remove('sel'));
+    document.querySelector(`table.tt td[data-g="${g}"][data-s="${s}"]`)?.classList.add('sel');
+  }
+  function moveSel(dx, dy) {
+    const P = +S.D.periods, d = DAYS.indexOf(S.sel.s[0]), p = +S.sel.s.slice(1);
+    const nd = Math.max(0, Math.min(DAYS.length - 1, d + dx)), np = Math.max(1, Math.min(P, p + dy));
+    selectCell(S.sel.g, DAYS[nd] + np);
+  }
+  document.addEventListener('mousedown', e => {
+    const td = e.target.closest('table.tt td[data-s]');
+    if (td && e.button === 0) { selectCell(td.dataset.g, td.dataset.s); return; }
+    if (!e.target.closest('#ctx')) closeCtx();
+    if (!td && S.sel && !e.target.closest('table.tt')) { S.sel = null; document.querySelectorAll('table.tt td.sel').forEach(x => x.classList.remove('sel')); }
+  });
+  document.addEventListener('keydown', e => {
+    if (S.view !== 'tt' || !S.sel || !$('#modal').hidden || $('#ctx')) return;
+    if (e.target.closest('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+    const m = /^Key([A-Z])$/.exec(e.code);   // 한글 입력 상태여도 자판 위치로 알파벳을 읽음
+    const { g, s } = S.sel;
+    if (m) { e.preventDefault(); setCell(g, s, m[1]); }
+    else if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); setCell(g, s, ''); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); moveSel(0, -1); }
+    else if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); moveSel(0, 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); moveSel(-1, 0); }
+    else if (e.key === 'ArrowRight' || e.key === 'Tab') { e.preventDefault(); moveSel(1, 0); }
+    else if (e.key === 'Escape') { S.sel = null; render(); }
+  });
+  function closeCtx() { $('#ctx')?.remove(); }
+  document.addEventListener('contextmenu', e => {
     const td = e.target.closest('table.tt td[data-s]'); if (!td) return;
-    e.preventDefault();
-    const cur = S.D.grades[td.dataset.g].grid[td.dataset.s] || '';
-    let v = S.brush === '#' ? (S.etc.trim() || '기타') : S.brush;
-    if (cur === v) v = '';
-    paint = { value: v, g: td.dataset.g, did: false };
-    paintCell(td);
+    e.preventDefault(); closeCtx();
+    const g = td.dataset.g, s = td.dataset.s, cur = S.D.grades[g].grid[s] || '';
+    selectCell(g, s);
+    const m = document.createElement('div'); m.id = 'ctx'; m.className = 'ctx';
+    m.innerHTML = `<div class="ctxh">${g}학년 ${s.slice(0, 1)}요일 ${s.slice(1)}교시</div>
+      <button data-ctx="">학급 수업 <span class="hint">(빈칸으로)</span></button>
+      <button data-ctx="-"><i class="mini none"></i>수업 없음 <span class="hint">(사선)</span></button>
+      <div class="ctxetc"><input id="ctxEtc" value="${esc(cur && !isB(cur) && cur !== '-' ? cur : S.etc)}" placeholder="기타 내용 (예: 자치 동아)"><button data-ctx="#" class="btn small">기타로</button></div>`;
+    document.body.appendChild(m);
+    const w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.min(e.clientX, innerWidth - w - 8) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - h - 8) + 'px';
+    const apply = v => { const typed = $('#ctxEtc')?.value.trim(); closeCtx(); if (v === '#') { const t = typed || '기타'; if (isB(t)) { toast('한 글자 알파벳은 블록이에요. 다른 이름을 적어 주세요.'); return; } S.etc = t; v = t; } setCell(g, s, v); };
+    m.onclick = ev => { const b = ev.target.closest('[data-ctx]'); if (b) apply(b.dataset.ctx); };
+    $('#ctxEtc').onkeydown = ev => { if (ev.key === 'Enter' && !ev.isComposing) apply('#'); if (ev.key === 'Escape') closeCtx(); };
   });
-  document.addEventListener('pointermove', e => {
-    if (!paint) return;
-    const el = document.elementFromPoint(e.clientX, e.clientY);
-    paintCell(el?.closest?.('table.tt td[data-s]'));
-  });
-  const endPaint = () => { if (!paint) return; const did = paint.did; paint = null; if (did) changed(); };
-  document.addEventListener('pointerup', endPaint);
-  document.addEventListener('pointercancel', endPaint);
+  document.addEventListener('scroll', closeCtx, true);
 
   // ───── ② 교실 ─────
   function roomChip(r) {
@@ -277,8 +305,10 @@
       + (sp.length ? `<optgroup label="특별실">${sp.map(opt).join('')}</optgroup>` : '');
   }
   const floorOptions = sel => ['', ...FLOORS].map(f => `<option value="${f}" ${f === (sel || '') ? 'selected' : ''}>${f ? f + '층' : '상관없음'}</option>`).join('');
+  const usedB = g => BLOCKS.filter(b => bslots()[g][b].length);
   function vLessons() {
     const bs = bslots(), d = S.draft;
+    if (!usedB(d.grade).includes(d.block) && usedB(d.grade).length) d.block = usedB(d.grade)[0];
     const list = [...S.D.lessons].sort((a, b) => byName(a.grade, b.grade) || byName(a.block, b.block) || byName(a.teacher, b.teacher));
     let prev = '';
     const rowsHtml = list.map(l => {
@@ -286,7 +316,7 @@
       const sl = bs[l.grade]?.[l.block] || [];
       return `<tr class="${sep ? 'gsep' : ''}">
         <td><select data-lf="grade" data-id="${l.id}">${GRADES.map(g => `<option value="${g}" ${g === l.grade ? 'selected' : ''}>${g}학년</option>`).join('')}</select></td>
-        <td><select data-lf="block" data-id="${l.id}" class="b${l.block}">${BLOCKS.map(b => `<option ${b === l.block ? 'selected' : ''}>${b}</option>`).join('')}</select></td>
+        <td><select data-lf="block" data-id="${l.id}" class="b${l.block}">${[...new Set([...usedB(l.grade), l.block])].sort().map(b => `<option ${b === l.block ? 'selected' : ''}>${b}</option>`).join('')}</select></td>
         <td class="slots ${sl.length ? '' : 'err'}">${sl.length ? sl.join(' · ') : '시간표에 없음'}</td>
         <td><input class="nm" data-lf="teacher" data-id="${l.id}" value="${esc(l.teacher)}"></td>
         <td><input class="sj" data-lf="subject" data-id="${l.id}" value="${esc(l.subject)}" placeholder="—"></td>
@@ -302,7 +332,7 @@
       <div class="addform" id="addform">
         <label class="fld">선생님 <input id="lfName" placeholder="이름"></label>
         <div class="fld">학년 <div class="seg" id="lfGrade">${GRADES.map(g => `<button data-g="${g}" class="${g === d.grade ? 'on' : ''}">${g}학년</button>`).join('')}</div></div>
-        <div class="fld">블록 <div class="seg blk" id="lfBlock">${BLOCKS.map(b => `<button data-b="${b}" class="b${b} ${b === d.block ? 'on' : ''}">${b}</button>`).join('')}</div></div>
+        <div class="fld">블록 ${usedB(d.grade).length ? `<div class="seg blk" id="lfBlock">${usedB(d.grade).map(b => `<button data-b="${b}" class="b${b} ${b === d.block ? 'on' : ''}">${b}</button>`).join('')}</div>` : '<span class="err" style="padding:6px 0">① 시간표에 블록을 먼저 적어 주세요</span>'}</div>
         <label class="fld">과목 <input id="lfSubj" placeholder="선택"></label>
         <label class="fld">희망 교실 <select id="lfRoom">${roomOptions('')}</select></label>
         <label class="fld">희망 층 <select id="lfFloor">${floorOptions(d.prefFloor)}</select></label>
@@ -336,7 +366,7 @@
       if (!line.trim()) return;
       const c = (line.includes('\t') ? line.split('\t') : line.split(',')).map(x => x.trim());
       const [teacher, gr = '', bl = '', subject = '', room = '', fl = ''] = c;
-      const grade = gr.replace(/[^0-9]/g, ''), block = bl.toUpperCase().replace(/[^A-F]/g, '');
+      const grade = gr.replace(/[^0-9]/g, ''), block = (bl.toUpperCase().match(/[A-Z]/) || [''])[0];
       if (!teacher || !GRADES.includes(grade) || !BLOCKS.includes(block)) { bad.push(i + 1); return; }
       const r = room ? rooms().find(x => x.name.replace(/\s/g, '') === room.replace(/\s/g, '')) : null;
       if (room && !r) miss.push(room);
@@ -522,10 +552,6 @@
     const act = t.dataset.act, id = t.dataset.id;
     const L = () => S.D.lessons.find(l => l.id === id);
     switch (act) {
-      case 'brush':
-        S.brush = t.dataset.v; render();
-        if (S.brush === '#') $('#etcLabel')?.select();
-        break;
       case 'addRoom': { const inp = document.querySelector(`[data-addroom="${t.dataset.floor}"]`); addRooms(t.dataset.floor, inp.value, false); break; }
       case 'addSpecial': addRooms($('#spFloor').value, $('#spName').value, true); break;
       case 'renameRoom': {
@@ -579,8 +605,9 @@
   document.addEventListener('click', e => {
     const g = e.target.closest('#lfGrade [data-g]'), b = e.target.closest('#lfBlock [data-b]');
     if (!g && !b) return;
+    if (!$('#lfName')) return;
     const keep = { name: $('#lfName').value, subj: $('#lfSubj').value, room: $('#lfRoom').value, floor: $('#lfFloor').value };
-    if (g) S.draft.grade = g.dataset.g; if (b) S.draft.block = b.dataset.b;
+    if (g) S.draft.grade = g.dataset.g; if (b) S.draft.block = b.dataset.b; else if (!usedB(S.draft.grade).includes(S.draft.block)) S.draft.block = usedB(S.draft.grade)[0] || S.draft.block;
     S.draft.prefFloor = keep.floor;
     render();
     $('#lfName').value = keep.name; $('#lfSubj').value = keep.subj; $('#lfRoom').value = keep.room;
@@ -616,7 +643,7 @@
   // ───────────── 도구 ─────────────
   $('#exportBtn').onclick = () => {
     const blob = new Blob([JSON.stringify({ app: 'room-assign', year: S.year, term: S.term, data: S.D }, null, 1)], { type: 'application/json' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `교실배치_${S.year}_${S.term}.json`; a.click();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `교실배치_${S.year}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
   $('#importFile').onchange = async e => {
@@ -624,7 +651,7 @@
     try {
       const j = JSON.parse(await f.text()), d = j.data || j;
       if (!d.grades || !Array.isArray(d.rooms) || !Array.isArray(d.lessons)) throw new Error('교실 배치 백업 파일이 아니에요');
-      if (!await ask(`${j.year || ''} ${j.term || ''} 백업으로 지금 학기(${S.year} ${S.term}) 자료를 바꿀까요?`, { ok: '바꾸기' })) return;
+      if (!await ask(`${j.year ? j.year + '학년도 ' : ''}백업으로 지금(${S.year}학년도) 자료를 바꿀까요?`, { ok: '바꾸기' })) return;
       S.D = normalize(d); changed(); toast('백업을 불러왔어요.');
     } catch (err) { toast('불러오지 못했어요: ' + err.message); }
   };
@@ -632,16 +659,16 @@
     busy(1);
     try {
       const years = await S.api.listYears(), opts = [];
-      for (const y of years) for (const t of await S.api.listTerms(y)) if (!(y === S.year && t === S.term)) opts.push([y, t]);
-      if (!opts.length) { toast('가져올 다른 학기 자료가 없어요.'); return; }
-      modal(`<h3>다른 학기에서 가져오기</h3>
-        <label class="fld">가져올 학기 <select id="cpFrom">${opts.reverse().map(([y, t]) => `<option value="${y}|${t}">${y} ${t}</option>`).join('')}</select></label>
+      for (const y of years) for (const t of await S.api.listTerms(y)) if (y !== S.year) opts.push([y, t]);
+      if (!opts.length) { toast('가져올 지난 자료가 없어요.'); return; }
+      modal(`<h3>지난 자료 가져오기</h3>
+        <label class="fld">가져올 자료 <select id="cpFrom">${opts.reverse().map(([y, t]) => `<option value="${y}|${t}">${y}학년도${t === TERM ? '' : ' ' + t}</option>`).join('')}</select></label>
         <div style="margin:12px 0">
           <label class="check"><input type="checkbox" id="cpTT" checked> 시간표 (반 수 · 학급 교실 층 포함)</label><br>
           <label class="check"><input type="checkbox" id="cpRooms" checked> 교실 · 특별실</label><br>
           <label class="check"><input type="checkbox" id="cpLessons"> 수업 · 희망</label>
         </div>
-        <p class="hint">고른 것만 지금 학기(${S.year} ${S.term}) 자료를 바꿔요. 배치 결과는 가져오지 않아요.</p>
+        <p class="hint">고른 것만 지금(${S.year}학년도) 자료를 바꿔요. 배치 결과는 가져오지 않아요.</p>
         <div class="row end"><button class="btn primary" id="cpGo">가져오기</button></div>`);
       $('#cpGo').onclick = async () => {
         const [y, t] = $('#cpFrom').value.split('|'), src = normalize(await S.api.getTerm(y, t));
@@ -652,7 +679,7 @@
           const nameOf = new Map(src.rooms.map(r => [r.id, r.name]));
           D.lessons = src.lessons.map(l => { const nm = nameOf.get(l.prefRoom); const r = nm && D.rooms.find(x => x.name === nm); return { ...l, id: newId(), prefRoom: r ? r.id : '' }; });
         }
-        D.result = null; closeModal(); changed(); toast(`${y} ${t} 자료를 가져왔어요.`);
+        D.result = null; closeModal(); changed(); toast(`${y}학년도 자료를 가져왔어요.`);
       };
     } finally { busy(-1); }
   };
@@ -667,7 +694,7 @@
     };
   };
   $('#sampleBtn').onclick = async () => {
-    if ((S.D.rooms.length || S.D.lessons.length) && !await ask('지금 학기 자료를 예시 자료로 바꿀까요?\n(미리보기 모드에서만 보이는 버튼이에요)', { ok: '바꾸기' })) return;
+    if ((S.D.rooms.length || S.D.lessons.length) && !await ask('지금 자료를 예시 자료로 바꿀까요?\n(미리보기 모드에서만 보이는 버튼이에요)', { ok: '바꾸기' })) return;
     S.D = normalize(sample()); changed(); S.view = 'result'; render(); toast('예시 자료를 넣었어요. 배치 시작을 눌러 보세요.');
   };
   function sample() {

@@ -1,5 +1,5 @@
 // 선택과목 교실 배치 엔진
-// - 수업 하나 = 선생님 · 학년 · 블록(A~F). 수업은 그 블록의 모든 시간에 같은 교실을 씀(수업-교실 고정)
+// - 수업 하나 = 선생님 · 학년 · 블록(A, B, C … 시간표에 적은 알파벳). 수업은 그 블록의 모든 시간에 같은 교실을 씀(수업-교실 고정)
 // - 같은 시간에 한 교실은 한 수업만 (2·3학년 블록 시간이 겹치면 두 학년이 교실을 나눠 가짐)
 // - 점수: 배정된 수업 수 ≫ 희망 교실 > 희망 층 > 희망 교실과 같은 층 > 같은 선생님은 같은 교실
 // - 학급 교실은 자동 배치에 쓰지 않고, 못 넣은 수업의 대안으로만 알려 줌
@@ -7,11 +7,11 @@
 const Solver = (() => {
   'use strict';
   const DAYS = ['월', '화', '수', '목', '금'];
-  const BLOCKS = ['A', 'B', 'C', 'D', 'E', 'F'];
+  const BLOCKS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');   // 블록 이름은 알파벳 한 글자
   const GRADES = ['2', '3'];
   const FLOORS = ['3', '4', '5'];
   const W = { ASSIGN: 1000, ROOM: 100, FLOOR: 20, NEAR: 6, SAME: 4 };
-  const isBlock = v => BLOCKS.includes(v);
+  const isBlock = v => typeof v === 'string' && /^[A-Z]$/.test(v);
   const rnd = n => (Math.random() * n) | 0;
   function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   const byName = (a, b) => String(a).localeCompare(String(b), 'ko', { numeric: true });

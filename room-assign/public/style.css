@@ -107,30 +107,20 @@ details>summary{cursor:pointer;font-weight:700}
 .checks-list li.bad .mk{color:var(--coral-text)}
 .checks-list li.warn .mk{color:var(--yellow-text)}
 
-/* 블록 색 A~F */
-.bA{background:var(--sky-soft)!important;color:var(--sky-text)}
-.bB{background:var(--yellow-soft)!important;color:var(--yellow-text)}
-.bC{background:var(--coral-soft)!important;color:var(--coral-text)}
-.bD{background:var(--green-soft)!important;color:var(--green-text)}
-.bE{background:var(--violet-soft)!important;color:var(--violet-text)}
-.bF{background:var(--mint-soft)!important;color:var(--mint-text)}
+/* 블록 색은 app.js가 알파벳마다 만들어 넣음 */
 .dot{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:7px;border:1.5px solid var(--ink);font-style:normal;font-weight:800;font-size:12.5px;background:#fff}
 
 /* ① 시간표 — 한글 문서 표 느낌 */
-.palette{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px}
-.pen{border:1.6px solid var(--ink);background:#fff;border-radius:var(--pill);padding:4px 14px;font-weight:800;min-width:40px}
-.pen.on{outline:2.5px solid var(--ink);outline-offset:2px;box-shadow:var(--hard-sm)}
-.pen.none{background:linear-gradient(to top right,#fff calc(50% - .8px),#555 calc(50% - .8px),#555 calc(50% + .8px),#fff calc(50% + .8px))}
-.pen.etc{background:var(--off)}
 .ttwrap{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:12px}
 @media (max-width:1000px){.ttwrap{grid-template-columns:1fr}}
-.tt{border-collapse:collapse;width:100%;table-layout:fixed;background:#fff;user-select:none;-webkit-user-select:none;touch-action:none}
+.tt{border-collapse:collapse;width:100%;table-layout:fixed;background:#fff;user-select:none;-webkit-user-select:none}
 .tt th,.tt td{border:1px solid #333;text-align:center;height:40px;font-size:15.5px;padding:0 2px}
 .tt th{font-weight:500}
 .tt thead th{height:42px}
 .tt th.gh{font-size:16px}
 .tt tbody th{width:16%}
-.tt td{cursor:crosshair;font-weight:700}
+.tt td{cursor:pointer;font-weight:700}
+.tt td.sel{box-shadow:inset 0 0 0 3px var(--ink)!important}
 .tt td:hover{box-shadow:inset 0 0 0 2px var(--ink)}
 .tt td.cls{background:#fff}
 .tt td.etc{background:var(--off);font-weight:600;font-size:13.5px;color:var(--ink)}
@@ -235,3 +225,12 @@ details>summary{cursor:pointer;font-weight:700}
 #toast .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:var(--pill);font-size:14px;font-weight:600;z-index:60;box-shadow:3px 3px 0 var(--sky)}
 @media (max-width:720px){ .bar{padding:8px 12px} main{padding:10px 10px 40px} .card{padding:14px} .tools{margin-left:0} }
 @media print{ .bar,.topnav,.tools,button{display:none!important} .card{box-shadow:none;break-inside:avoid} }
+/* 시간표 오른쪽 버튼 메뉴 */
+.ctx{position:fixed;z-index:70;background:#fff;border:1.6px solid var(--ink);border-radius:14px;box-shadow:4px 4px 0 var(--ink);padding:6px;min-width:230px;display:flex;flex-direction:column}
+.ctxh{font-size:12.5px;font-weight:800;color:var(--muted);padding:4px 8px 6px}
+.ctx>button{text-align:left;border:0;background:none;border-radius:8px;padding:7px 10px;font-weight:700;display:flex;align-items:center;gap:8px}
+.ctx>button:hover{background:var(--soft)}
+.ctx .mini{display:inline-block;width:16px;height:16px;border:1px solid #333}
+.ctx .mini.none{background:linear-gradient(to top right,#fff calc(50% - .6px),#333 calc(50% - .6px),#333 calc(50% + .6px),#fff calc(50% + .6px))}
+.ctxetc{display:flex;gap:6px;padding:6px 6px 4px;border-top:1px dashed var(--line);margin-top:4px}
+.ctxetc input{flex:1;min-width:0;padding:4px 8px}
