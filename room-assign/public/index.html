@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>선택과목 교실 배치</title>
+<meta name="claude:search" content="고등학교 선택과목 시간에 선생님별 교실을 겹치지 않게 배치하는 관리자용 웹앱. 학년별 블록 시간표(A~F)를 칠하고 층별 교과교실·특별실과 선생님의 희망 교실·층을 넣으면 자동으로 배치하고, 못 넣은 수업에는 빈 학급 교실이나 시간을 나눠 쓰는 대안을 알려 준다. 흰 바탕에 검은 테두리 카드와 파스텔 블록 색을 쓴 시간표·교실 배정 도구.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="busy"></div>
+<header class="bar">
+  <div class="brand">
+    <span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#26303D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M2 21h20"/><path d="M16 8h3a1 1 0 0 1 1 1v12"/><circle cx="12.5" cy="12.5" r=".8" fill="#26303D"/></svg></span>
+    <h1><small>CLASSROOM PLANNER</small>선택과목 <mark>교실 배치</mark></h1>
+  </div>
+  <div class="barR">
+    <span id="modeTag" class="tag" hidden>미리보기 모드 · 이 브라우저에만 저장</span>
+    <label class="yr">학년도 <select id="year"></select></label>
+    <span id="saveState" class="hint"></span>
+    <span id="who" class="hint"></span>
+    <button class="btn small" id="accessBtn" hidden>사용자 관리</button>
+    <button class="btn small" id="logoutBtn" hidden>로그아웃</button>
+  </div>
+</header>
+
+<div id="loading" class="center"><div class="spin"></div>불러오는 중…</div>
+
+<div id="login" class="center" hidden>
+  <div class="card narrow">
+    <h2>로그인</h2>
+    <p class="muted">등록된 구글 계정으로 로그인해 주세요.</p>
+    <button class="btn primary" id="loginBtn">Google 계정으로 로그인</button>
+    <p id="loginMsg" class="err"></p>
+  </div>
+</div>
+
+<main id="app" hidden>
+  <div class="topnav">
+    <nav class="tabs" id="termTabs"></nav>
+    <nav class="steps" id="steps"></nav>
+    <div class="tools">
+      <button class="btn small ghost" id="copyBtn">다른 학기에서 가져오기</button>
+      <button class="btn small ghost" id="sampleBtn" hidden>예시 자료 넣기</button>
+      <button class="btn small ghost" id="exportBtn">백업 저장</button>
+      <label class="btn small ghost"><input type="file" id="importFile" accept=".json" hidden>백업 불러오기</label>
+    </div>
+  </div>
+  <div id="view"></div>
+</main>
+
+<div class="modal" id="modal" hidden><div class="box"><button class="x" id="modalX" aria-label="닫기">✕</button><div id="modalBody"></div></div></div>
+<div id="toast"></div>
+
+<script src="fb-config.js"></script>
+<script src="solver.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
