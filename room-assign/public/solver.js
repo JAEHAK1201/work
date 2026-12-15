@@ -2,7 +2,7 @@
 // - 수업 하나 = 선생님 · 학년 · 블록(A, B, C … 시간표에 적은 알파벳). 수업은 그 블록의 모든 시간에 같은 교실을 씀(수업-교실 고정)
 // - 같은 시간에 한 교실은 한 수업만 (2·3학년 블록 시간이 겹치면 두 학년이 교실을 나눠 가짐)
 // - 점수: 배정된 수업 수 ≫ 희망 교실 > 희망 층 > 희망 교실과 같은 층 > 같은 선생님은 같은 교실
-// - 학급 교실은 자동 배치에 쓰지 않고, 못 넣은 수업의 대안으로만 알려 줌
+// - 학급 교실은 그 교실을 신청한 수업에만 쓰고(비어 있는 시간일 때), 나머지는 못 넣은 수업의 대안으로만 알려 줌
 //   (학급 교실은 그 학년이 선택과목 블록이거나 수업이 없는 시간에만 비어 있음)
 const Solver = (() => {
   'use strict';
@@ -31,7 +31,7 @@ const Solver = (() => {
   }
   function homerooms(D) {
     const out = [];
-    GRADES.forEach(g => { const G = D.grades?.[g]; for (let k = 1; k <= (+G?.classes || 0); k++) out.push({ id: `home-${g}-${k}`, name: `${g}-${k}`, floor: G.floor || '', home: g }); });
+    GRADES.forEach(g => { const G = D.grades?.[g]; for (let k = 1; k <= (+G?.classes || 0); k++) out.push({ id: `home-${g}-${k}`, name: `${g}-${k}`, floor: String(G.floors?.[k] || G.floor || ''), home: g }); });
     return out;
   }
   // 학급 교실이 그 시간에 비는가: 그 학년이 선택과목 블록이거나 수업이 없을 때만 (학급 수업·기타 시간엔 사용 불가)
@@ -57,16 +57,20 @@ const Solver = (() => {
     return v;
   }
   // 이 교실을 자동 배치에 쓸 수 있는가: 일반 교과교실, 또는 (특별실을 쓰기로 했거나 그 특별실을 희망한 수업)
-  const usable = (D, l, r) => !r.special || D.useSpecial || r.id === l.prefRoom;
+  const usable = (D, l, r) => r.home ? r.id === l.prefRoom : (!r.special || D.useSpecial || r.id === l.prefRoom);
 
   // ───────────── 자동 배치 ─────────────
   // locked: { 수업id: {시간: 교실id} | null } — 손으로 정했거나 대안을 적용한 수업은 그대로 둠
   function solve(D, { locked = {}, ms = 1000 } = {}) {
-    const { rooms, byId, lessons } = prep(D);
+    const P0 = prep(D), { byId, lessons } = P0;
+    // 신청한 수업이 있는 학급 교실도 후보에 넣음 (학급 수업 시간은 막아 둠)
+    const wantedHomes = P0.homes.filter(h => lessons.some(l => l.prefRoom === h.id));
+    const rooms = [...P0.rooms, ...wantedHomes];
     const order = slotOrder(D.periods || 7), S = order.size, R = rooms.length;
     const rIdx = new Map(rooms.map((r, i) => [r.id, i]));
     const occ = new Int32Array(Math.max(1, R * S)).fill(-1);   // -1 비어 있음, -2 고정 수업, 0~ 수업 번호
     const out = {};
+    rooms.forEach((r, ri) => { if (r.home) order.forEach((si, s) => { if (!homeFree(D, r.home, s)) occ[ri * S + si] = -2; }); });
     Object.entries(locked).forEach(([id, by]) => {
       out[id] = by || null;
       Object.entries(by || {}).forEach(([s, rid]) => { const ri = rIdx.get(rid); if (ri !== undefined && order.has(s)) occ[ri * S + order.get(s)] = -2; });
@@ -191,8 +195,8 @@ const Solver = (() => {
       let status;
       if (!ids.length) status = 'none';
       else if (ids.length > 1) status = 'split';
-      else if (rs[0].home) status = 'home';
       else if (l.prefRoom && ids[0] === l.prefRoom) status = 'pref';
+      else if (rs[0].home) status = 'home';
       else if (want && rs[0].floor === want) status = 'floor';
       else if (!l.prefRoom && !l.prefFloor) status = 'any';
       else status = 'other';
@@ -263,7 +267,8 @@ const Solver = (() => {
     }));
     const regular = P.rooms.filter(r => !r.special).length, special = P.rooms.filter(r => r.special).length;
     return [...need.keys()].sort((a, b) => order.get(a) - order.get(b)).map(s => {
-      const have = regular + (D.useSpecial ? special : (specialWanted.get(s)?.size || 0));
+      const homesFree = new Set(P.lessons.filter(l => l.slots.includes(s) && P.byId.get(l.prefRoom)?.home && homeFree(D, P.byId.get(l.prefRoom).home, s)).map(l => l.prefRoom)).size;
+      const have = regular + (D.useSpecial ? special : (specialWanted.get(s)?.size || 0)) + homesFree;
       return { s, need: need.get(s), have };
     });
   }

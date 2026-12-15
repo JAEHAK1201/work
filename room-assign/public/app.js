@@ -24,7 +24,7 @@
 
   const S = {
     api: null, user: null, owner: false, year: null, term: null, D: null, fresh: false,
-    view: localStorage.getItem('ra-view') || 'tt', etc: '자치 동아', sel: null,
+    view: localStorage.getItem('ra-view') || 'tt', etc: '자치 동아', sel: null, lview: 'grid', lastGrade: '2',
     draft: { grade: '2', block: 'A', prefFloor: '' }, an: null, running: false,
   };
 
@@ -168,7 +168,7 @@
         지우기 <b>Backspace</b> · 칸 이동 <b>방향키</b> · <b>마우스 오른쪽 버튼</b>으로 <b>기타</b>(자치·동아리 등)와 <b>수업 없음</b>(사선)을 넣어요.<br>
         빈칸 = 학급이 자기 교실에서 수업하는 시간이라 그 학급 교실은 쓸 수 없어요. 기타 시간도 학급 교실을 쓰지 않아요.</p>
       <div class="ttwrap">${GRADES.map(ttTable).join('')}</div>
-      <div class="ttset"><label class="fld">하루 교시 수 <select data-f="periods">${[5, 6, 7, 8, 9].map(p => `<option ${p === +S.D.periods ? 'selected' : ''}>${p}</option>`).join('')}</select></label></div>
+      <div class="ttset"><span class="hint">반 수와 학급 교실 층은 ② 교실에서 적어요.</span><label class="fld">하루 교시 수 <select data-f="periods">${[5, 6, 7, 8, 9].map(p => `<option ${p === +S.D.periods ? 'selected' : ''}>${p}</option>`).join('')}</select></label></div>
     </section>`;
   }
   function ttTable(g) {
@@ -180,11 +180,7 @@
       <div class="bsums">${BLOCKS.filter(b => bs[b].length || nl(b)).map(b => bs[b].length
         ? `<span class="bsum"><i class="dot b${b}">${b}</i>${bs[b].join(' · ')} <em>${bs[b].length}시간 · 수업 ${nl(b)}</em></span>`
         : `<span class="bsum miss"><i class="dot">${b}</i>시간표에 없음 <em class="err">수업 ${nl(b)}개가 기다려요</em></span>`).join('') || '<span class="empty">아직 적은 블록이 없어요</span>'}</div>
-      <div class="ttset">
-        <label class="fld">반 수 <input type="number" min="0" max="20" data-f="classes" data-g="${g}" value="${+G.classes || 0}"></label>
-        <label class="fld">학급 교실 층 <select data-f="hfloor" data-g="${g}">${['', '2', '3', '4', '5'].map(f => `<option value="${f}" ${f === (G.floor || '') ? 'selected' : ''}>${f ? f + '층' : '모름'}</option>`).join('')}</select></label>
-        <span class="hint">학급 교실은 대안으로만 추천해요</span>
-      </div></div>`;
+      </div>`;
     return h;
   }
   // 칸 고르기 · 키보드로 적기 · 오른쪽 버튼 메뉴
@@ -245,40 +241,65 @@
 
   // ───── ② 교실 ─────
   function roomChip(r) {
-    return `<span class="chip ${r.special ? 'sp' : ''}"><button class="nm" data-act="renameRoom" data-id="${r.id}" title="이름 바꾸기">${esc(r.name)}</button>${r.special ? `<span class="fl">${floorName(r.floor)}</span>` : ''}<button class="x" data-act="delRoom" data-id="${r.id}" title="지우기">✕</button></span>`;
+    return `<span class="chip ${r.special ? 'sp' : ''}"><button class="nm" data-act="editRoom" data-id="${r.id}" title="이름 · 층 바꾸기">${esc(r.name)}</button>${r.special ? `<span class="fl">${floorName(r.floor)}</span>` : ''}<button class="x" data-act="delRoom" data-id="${r.id}" title="지우기">✕</button></span>`;
   }
+  const regFloors = () => [...FLOORS, ...(rooms().some(r => !r.special && !FLOORS.includes(r.floor)) ? [''] : [])];
   function vRooms() {
-    const reg = f => rooms().filter(r => !r.special && r.floor === f).sort((a, b) => byName(a.name, b.name));
+    const reg = f => rooms().filter(r => !r.special && (f ? r.floor === f : !FLOORS.includes(r.floor))).sort((a, b) => byName(a.name, b.name));
     const sp = rooms().filter(r => r.special).sort((a, b) => byName(a.name, b.name));
     const hs = homes();
     return `
     <section class="card">
       <h2><b>2</b> 교과교실 <small>층마다 선택과목 수업에 쓸 수 있는 교실을 넣으세요</small></h2>
-      <div class="floors">${FLOORS.map(f => `
-        <div class="floor"><h3>${f}층 <span class="cnt">${reg(f).length}개</span></h3>
+      <div class="floors">${regFloors().map(f => `
+        <div class="floor"><h3>${f ? f + '층' : '층 모름'} <span class="cnt">${reg(f).length}개</span></h3>
           <div class="chips">${reg(f).map(roomChip).join('') || '<span class="empty">아직 없어요</span>'}</div>
-          <div class="addline"><input class="inp" data-addroom="${f}" placeholder="예: ${f}01, ${f}02, ${f}층 교과실"><button class="btn small" data-act="addRoom" data-floor="${f}">추가</button></div>
+          ${f ? `<div class="addline"><input class="inp" data-addroom="${f}" placeholder="예: 교과교실1, 교과교실2"><button class="btn small" data-act="addRoom" data-floor="${f}">추가</button></div>`
+            : '<p class="hint" style="margin:0">신청표에서 가져온 교실이에요. 이름을 눌러 층을 정해 주세요.</p>'}
         </div>`).join('')}</div>
-      <p class="hint">쉼표로 여러 개를 한 번에 넣을 수 있어요. 교실 이름을 누르면 이름을 바꿀 수 있어요.</p>
+      <p class="hint">쉼표로 여러 개를 한 번에 넣을 수 있어요. 교실 이름을 누르면 이름 · 층을 바꿀 수 있어요.</p>
     </section>
     <section class="card">
-      <h2>특별실 <small>과학실 · 컴퓨터실 · 음악실 등</small></h2>
+      <h2>특별실 <small>과학실 · 컴퓨터실 · 영어전용교실 등</small></h2>
       <div class="chips">${sp.map(roomChip).join('') || '<span class="empty">아직 없어요</span>'}</div>
       <div class="row">
-        <input class="inp" id="spName" placeholder="예: 화학실, 컴퓨터실" style="width:220px">
+        <input class="inp" id="spName" placeholder="예: 영어전용교실, 수렴당" style="width:240px">
         <select id="spFloor">${SPECIAL_FLOORS.map(f => `<option value="${f}">${f ? f + '층' : '층 모름'}</option>`).join('')}</select>
         <button class="btn small" data-act="addSpecial">추가</button>
       </div>
       <label class="check"><input type="checkbox" data-f="useSpecial" ${S.D.useSpecial ? 'checked' : ''}> 특별실도 일반 수업 배치에 쓰기</label>
-      <p class="hint">꺼 두면 특별실은 <b>그 교실을 희망한 수업에만</b> 배치해요. 다른 수업에는 대안으로만 알려 줘요.</p>
+      <p class="hint">꺼 두면 특별실은 <b>그 교실을 신청한 수업에만</b> 배치해요. 다른 수업에는 대안으로만 알려 줘요.</p>
     </section>
     <section class="card">
-      <h2>학급 교실 <small>자동 배치에는 쓰지 않고, 못 넣은 수업의 대안으로만 추천해요</small></h2>
-      ${GRADES.map(g => { const list = hs.filter(h => h.home === g); return `<div class="row"><b style="width:56px">${g}학년</b>
-        <div class="chips" style="margin:0">${list.map(h => `<span class="chip hm">${esc(h.name)}</span>`).join('') || '<span class="empty">반 수가 0이에요</span>'}</div>
-        <span class="hint">${floorName(S.D.grades[g].floor)}</span></div>`; }).join('')}
-      <p class="hint">반 수와 층은 ① 시간표에서 바꿀 수 있어요. 학급 교실은 그 학년이 선택과목(A~F) 시간이거나 수업이 없을 때만 비어 있다고 봐요.</p>
+      <h2>학급 교실 <small>신청한 수업에만 쓰고, 그 밖에는 못 넣은 수업의 대안으로 추천해요</small></h2>
+      ${GRADES.map(g => { const G = S.D.grades[g], list = hs.filter(h => h.home === g); return `
+        <div class="hmrow">
+          <b>${g}학년</b>
+          <label class="fld">반 수 <input type="number" min="0" max="20" data-f="classes" data-g="${g}" value="${+G.classes || 0}"></label>
+          <label class="fld">층 (반마다 다르면 아래에) <span class="unit"><input class="flin wide" data-f="hfloor" data-g="${g}" value="${esc(G.floor || '')}" placeholder="예: 4">층</span></label>
+          <div class="chips">${list.map((h, i) => `<span class="chip hm">${esc(h.name)} <input class="flin" data-f="cfloor" data-g="${g}" data-k="${i + 1}" value="${esc(G.floors?.[i + 1] || '')}" placeholder="${esc(G.floor || '-')}" title="${esc(h.name)} 층">층</span>`).join('') || '<span class="empty">반 수가 0이에요</span>'}</div>
+        </div>`; }).join('')}
+      <p class="hint">학급 교실은 그 학년이 선택과목 블록 시간이거나 수업이 없을 때만 비어 있다고 봐요. 반마다 층이 다르면 반 칸에 적고, 비워 두면 학년 층을 써요.</p>
     </section>`;
+  }
+  function openRoom(id) {
+    const r = roomById(id); if (!r) return;
+    const kinds = [...['3', '4', '5', ''].map(f => [`r|${f}`, `교과교실 · ${f ? f + '층' : '층 모름'}`]), ...SPECIAL_FLOORS.map(f => [`s|${f}`, `특별실 · ${f ? f + '층' : '층 모름'}`])];
+    const cur = `${r.special ? 's' : 'r'}|${r.special ? r.floor : (FLOORS.includes(r.floor) ? r.floor : '')}`;
+    modal(`<h3>교실 고치기</h3>
+      <div class="row"><label class="fld" style="flex:1">이름 <input class="inp" id="rmName" value="${esc(r.name)}"></label>
+      <label class="fld">종류 · 층 <select id="rmKind">${kinds.map(([v, n]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+      <div class="row end" style="margin-top:14px"><button class="btn small danger" data-act="delRoom" data-id="${r.id}">지우기</button><button class="btn primary" id="rmSave">저장</button></div>`);
+    $('#rmName').focus();
+    const save = () => {
+      const n = $('#rmName').value.trim(); if (!n) return;
+      if (rooms().some(x => x.id !== id && x.name.replace(/\s/g, '') === n.replace(/\s/g, ''))) { toast('같은 이름의 교실이 있어요.'); return; }
+      const [k, f] = $('#rmKind').value.split('|');
+      r.name = n; r.special = k === 's'; r.floor = f;
+      closeModal(); changed();
+    };
+    $('#rmSave').onclick = save;
+    $('#rmName').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) save(); };
   }
   function addRooms(floor, text, special) {
     const names = String(text).split(/[,，\n]/).map(s => s.trim()).filter(Boolean);
@@ -296,17 +317,215 @@
   }
 
   // ───── ③ 수업 · 희망 ─────
+  // 수업은 블록 하나씩 저장하고, 신청표의 칸 하나(cell)로 묶어서 보여 줌
+  const allRooms = () => [...rooms(), ...homes()];
+  const anyRoom = id => allRooms().find(r => r.id === id);
   function roomOptions(sel) {
     const opt = r => `<option value="${r.id}" ${r.id === sel ? 'selected' : ''}>${esc(r.name)}</option>`;
-    const reg = f => rooms().filter(r => !r.special && r.floor === f).sort((a, b) => byName(a.name, b.name));
+    const reg = f => rooms().filter(r => !r.special && (f ? r.floor === f : !FLOORS.includes(r.floor))).sort((a, b) => byName(a.name, b.name));
     const sp = rooms().filter(r => r.special).sort((a, b) => byName(a.name, b.name));
-    const gone = sel && !roomById(sel) ? `<option value="${esc(sel)}" selected>(지운 교실)</option>` : '';
-    return `<option value="">없음</option>${gone}` + FLOORS.map(f => reg(f).length ? `<optgroup label="${f}층">${reg(f).map(opt).join('')}</optgroup>` : '').join('')
-      + (sp.length ? `<optgroup label="특별실">${sp.map(opt).join('')}</optgroup>` : '');
+    const gone = sel && !anyRoom(sel) ? `<option value="${esc(sel)}" selected>(지운 교실)</option>` : '';
+    return `<option value="">없음</option>${gone}` + regFloors().map(f => reg(f).length ? `<optgroup label="${f ? f + '층' : '층 모름'}">${reg(f).map(opt).join('')}</optgroup>` : '').join('')
+      + (sp.length ? `<optgroup label="특별실">${sp.map(opt).join('')}</optgroup>` : '')
+      + GRADES.map(g => { const hs = homes().filter(h => h.home === g); return hs.length ? `<optgroup label="${g}학년 학급 교실">${hs.map(opt).join('')}</optgroup>` : ''; }).join('');
   }
   const floorOptions = sel => ['', ...FLOORS].map(f => `<option value="${f}" ${f === (sel || '') ? 'selected' : ''}>${f ? f + '층' : '상관없음'}</option>`).join('');
   const usedB = g => BLOCKS.filter(b => bslots()[g][b].length);
+  const gkey = l => l.cell || `${l.prefRoom}|${l.teacher}|${l.grade}|${l.subject}`;
+  function groupsOf() {
+    const m = new Map();
+    S.D.lessons.forEach(l => { const k = gkey(l); if (!m.has(k)) m.set(k, { key: k, room: l.prefRoom || '', ls: [] }); m.get(k).ls.push(l); });
+    return [...m.values()].map(gr => {
+      const byG = {}; gr.ls.forEach(l => (byG[l.grade] ||= []).push(l.block));
+      Object.values(byG).forEach(a => a.sort());
+      return { ...gr, teacher: gr.ls[0].teacher, subject: gr.ls[0].subject, prefFloor: gr.ls[0].prefFloor || '', byG };
+    });
+  }
+  // 묶음 → 신청표 칸에 적는 글 (다시 읽을 수 있게)
+  function groupText(gr) {
+    const gs = Object.keys(gr.byG).sort(), names = gr.teacher.split('·').join(', ');
+    if (gs.length === 1) return `${names} ${gs[0]}학년 ${gr.subject} ${gr.byG[gs[0]].join(', ')}`.replace(/\s+/g, ' ').trim();
+    return `${names} ${gr.subject} ${gs.map(g => gr.byG[g].map(b => b + g).join(', ')).join(', ')}`.replace(/\s+/g, ' ').trim();
+  }
   function vLessons() {
+    const tabs = `<div class="seg" style="margin-bottom:4px">${[['grid', '신청표'], ['list', '수업 목록']].map(([k, n]) => `<button data-act="lview" data-v="${k}" class="${S.lview === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+    return `<section class="card">
+      <h2><b>3</b> 수업 · 희망 <small>지금 쓰는 신청 양식 그대로: 교실마다 신청자를 적어요</small></h2>
+      <div class="row between">${tabs}
+        <div class="row" style="margin:0"><button class="btn primary" data-act="pasteSheet">엑셀 신청표 붙여 넣기</button></div></div>
+      ${S.lview === 'list' ? vLessonList() : vSheet()}
+    </section>`;
+  }
+  function vSheet() {
+    const gs = groupsOf(), bs = bslots();
+    const cols = [{ id: '', name: '교실 무관', sub: '층만 희망' },
+      ...regFloors().flatMap(f => rooms().filter(r => !r.special && (f ? r.floor === f : !FLOORS.includes(r.floor))).sort((a, b) => byName(a.name, b.name)).map(r => ({ id: r.id, name: r.name, sub: floorName(r.floor) }))),
+      ...rooms().filter(r => r.special).sort((a, b) => byName(a.name, b.name)).map(r => ({ id: r.id, name: r.name, sub: '특별실' })),
+      ...homes().map(h => ({ id: h.id, name: h.name, sub: '학급', home: h }))];
+    const gone = [...new Set(gs.map(g => g.room).filter(id => id && !cols.some(c => c.id === id)))];
+    gone.forEach(id => cols.push({ id, name: '(지운 교실)', sub: '' }));
+    const byRoom = new Map(cols.map(c => [c.id, gs.filter(g => g.room === c.id)]));
+    // 같은 교실에서 시간이 겹치는 신청 (노란 칸)
+    const slotsOf = gr => new Set(Object.entries(gr.byG).flatMap(([g, bl]) => bl.flatMap(b => (bs[g]?.[b] || []))));
+    const conf = new Map();
+    byRoom.forEach((list, id) => {
+      if (!id) return;
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+        const a = slotsOf(list[i]), x = [...slotsOf(list[j])].filter(s => a.has(s));
+        if (x.length) { [[i, j], [j, i]].forEach(([p, q]) => { const k = list[p].key; if (!conf.has(k)) conf.set(k, []); conf.get(k).push(`${list[q].teacher} (${x.join(' ')})`); }); }
+      }
+    });
+    const home = c => c.home ? ` · ${floorName(c.home.floor)}` : '';
+    const nrows = Math.max(1, ...[...byRoom.values()].map(l => l.length)) + 1;
+    const cellHtml = (c, gr) => {
+      if (!gr) return `<td class="rq add" data-act="editCell" data-room="${c.id}" title="${esc(c.name)} 신청 적기">＋</td>`;
+      const cf = conf.get(gr.key), warn = Object.entries(gr.byG).some(([g, bl]) => bl.some(b => !(bs[g]?.[b] || []).length));
+      return `<td class="rq ${cf ? 'conf' : ''}" data-act="editCell" data-room="${c.id}" data-key="${esc(gr.key)}" title="${esc(cf ? '겹침: ' + cf.join(', ') : '눌러서 고치기')}">
+        <b>${esc(gr.teacher)}</b><div class="sj">${esc(gr.subject)}</div>
+        <div class="bl">${Object.entries(gr.byG).sort().map(([g, bl]) => `<span class="g">${g}학년</span>${bl.map(b => `<i class="dot b${b}">${b}</i>`).join('')}`).join(' ')}</div>
+        ${!c.id && gr.prefFloor ? `<div class="hint" style="margin:0">${gr.prefFloor}층 희망</div>` : ''}
+        ${warn ? '<div class="err" style="font-size:11.5px">시간표에 없는 블록</div>' : ''}</td>`;
+    };
+    return `
+      <p class="hint">칸을 눌러 지금 양식처럼 적으세요. 예: <b>이주혜 3학년 물리학2 B</b> · <b>정형석, 임선영 확률과 통계 A, B, D</b> · <b>김민정 화학2 D3, G3</b>(블록 뒤 숫자 = 학년).
+        <span style="background:var(--yellow);padding:0 4px;border-radius:4px">노란 칸</span> = 같은 교실 신청끼리 시간이 겹쳐요. 배치할 때 한쪽은 다른 교실로 가요.</p>
+      ${gs.length ? `<p class="hint">신청 ${gs.length}건 · 수업(블록) ${S.D.lessons.length}개${conf.size ? ` · <b class="err">겹치는 신청 ${conf.size}건</b>` : ''}</p>` : ''}
+      <div class="tablewrap tall"><table class="sheet"><thead><tr><th class="lab"></th>${cols.map(c => `<th><div>${esc(c.name)}</div><small>${esc(c.sub)}${home(c)}</small></th>`).join('')}</tr></thead>
+      <tbody>${Array.from({ length: nrows }, (_, i) => `<tr><th class="lab">신청자${i + 1}</th>${cols.map(c => { const l = byRoom.get(c.id); return i < l.length ? cellHtml(c, l[i]) : i === l.length ? cellHtml(c, null) : '<td class="rq none"></td>'; }).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
+  // 칸 하나 고치기
+  function openCell(roomId, key) {
+    const gr = key ? groupsOf().find(g => g.key === key) : null;
+    const r = anyRoom(roomId), title = roomId ? (r?.name || '(지운 교실)') : '교실 무관';
+    const g0 = gr ? Object.keys(gr.byG)[0] : (r?.home || S.lastGrade || '2');
+    modal(`<h3>${esc(title)} · ${gr ? '신청 고치기' : '새 신청'}</h3>
+      <p class="hint">지금 양식처럼 적으세요: 선생님 · 학년 · 과목 · 블록. 학년을 안 적으면 아래 학년으로 넣어요.</p>
+      <textarea id="ceText" rows="3" style="font-family:inherit;font-size:15px">${esc(gr ? groupText(gr) : '')}</textarea>
+      <div class="row"><span class="hint" style="margin:0">학년이 없으면</span><div class="seg" id="ceGrade">${GRADES.map(g => `<button data-g="${g}" class="${g === g0 ? 'on' : ''}">${g}학년</button>`).join('')}</div>
+        ${!roomId ? `<label class="hint" style="margin:0">희망 층 <select id="ceFloor">${floorOptions(gr?.prefFloor)}</select></label>` : ''}</div>
+      <div id="cePrev" class="msg info"></div>
+      <div class="row end" style="margin-top:10px">${gr ? '<button class="btn small danger" id="ceDel">이 신청 지우기</button>' : ''}<button class="btn primary" id="ceSave">저장</button></div>`, true);
+    let grade = g0;
+    const prev = () => {
+      const p = Parse.cell($('#ceText').value, grade), bs = bslots();
+      if (!p) { $('#cePrev').innerHTML = '적으면 여기에 어떻게 읽었는지 보여 줘요.'; $('#cePrev').className = 'msg info'; return null; }
+      const miss = p.parts.flatMap(x => x.blocks.filter(b => !(bs[x.grade]?.[b] || []).length).map(b => x.grade + '학년 ' + b));
+      $('#cePrev').className = 'msg ' + (p.warn.length || miss.length ? 'warn' : 'ok');
+      $('#cePrev').innerHTML = `선생님 <b>${esc(p.teachers.join(', ') || '?')}</b> · ${p.parts.map(x => `<b>${x.grade}학년</b> ${x.blocks.map(b => `<i class="dot b${b}">${b}</i>`).join(' ')}`).join(' · ')} · 과목 <b>${esc(p.subject || '—')}</b>
+        ${p.warn.length || miss.length ? `<br>⚠ ${esc([...p.warn, ...(miss.length ? ['시간표에 없는 블록: ' + miss.join(', ')] : [])].join(' / '))}` : ''}`;
+      return p;
+    };
+    $('#ceText').oninput = prev; prev(); $('#ceText').focus();
+    $('#ceGrade').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return; grade = b.dataset.g; $('#ceGrade').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); prev(); };
+    $('#ceText').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#ceSave').click(); } };
+    if (gr) $('#ceDel').onclick = () => { S.D.lessons = S.D.lessons.filter(l => gkey(l) !== key); closeModal(); changed(); };
+    $('#ceSave').onclick = () => {
+      const p = prev();
+      if (!p) { closeModal(); return; }
+      if (!p.parts.some(x => x.blocks.length)) { toast('블록(알파벳)을 적어 주세요.'); return; }
+      const cell = gr && gr.ls[0].cell ? gr.ls[0].cell : newId();
+      const pf = !roomId ? $('#ceFloor').value : (gr?.prefFloor || '');
+      const made = p.parts.flatMap(x => x.blocks.map(b => ({ id: newId(), cell, teacher: p.teachers.join('·') || '(이름 없음)', grade: x.grade, block: b, subject: p.subject, prefRoom: roomId, prefFloor: pf })));
+      const at = gr ? S.D.lessons.findIndex(l => gkey(l) === key) : -1;
+      if (gr) S.D.lessons = S.D.lessons.filter(l => gkey(l) !== key);
+      if (at >= 0) S.D.lessons.splice(Math.min(at, S.D.lessons.length), 0, ...made); else S.D.lessons.push(...made);
+      S.lastGrade = grade;
+      closeModal(); changed();
+    };
+  }
+  // 엑셀 신청표 붙여 넣기 → 확인 → 넣기
+  function openPaste() {
+    modal(`<h3>엑셀 신청표 붙여 넣기</h3>
+      <p class="hint">엑셀에서 <b>교실 이름 줄부터 신청자 줄까지</b> 표를 통째로 복사해 붙여 넣으세요. 맨 위 제목 줄(예: 2026 교과교실 신청 (2학년 2학기))이 있어도 괜찮아요.</p>
+      <textarea id="psText" rows="8" placeholder="(엑셀에서 복사한 표)"></textarea>
+      <div class="row"><span class="hint" style="margin:0">학년이 안 적힌 칸은</span><select id="psGrade"><option value="">제목에서 찾기</option>${GRADES.map(g => `<option value="${g}">${g}학년</option>`).join('')}</select>
+        <label class="check" style="margin:0"><input type="checkbox" id="psReplace"> 지금 있는 신청을 모두 지우고 넣기</label></div>
+      <div class="row end"><button class="btn primary" id="psRead">읽기</button></div>`, true);
+    $('#psText').focus();
+    $('#psRead').onclick = () => {
+      const sh = Parse.sheet($('#psText').value);
+      if (!sh.cells.length) { toast('신청 칸을 찾지 못했어요. 교실 이름 줄이 들어갔는지 확인해 주세요.'); return; }
+      const def = $('#psGrade').value || sh.defGrade || '2';
+      reviewPaste(sh, def, $('#psReplace').checked);
+    };
+  }
+  function matchRoom(name) {
+    const n = name.replace(/\s/g, '');
+    const r = rooms().find(x => x.name.replace(/\s/g, '') === n); if (r) return r.id;
+    const m = /^([23])-(\d+)$/.exec(n); if (m) return `home-${m[1]}-${+m[2]}`;
+    return '';
+  }
+  function reviewPaste(sh, def, replace) {
+    const bs = bslots();
+    const items = [];
+    sh.cells.forEach((c, ci) => {
+      const p = Parse.cell(c.raw, def); if (!p) return;
+      p.parts.forEach((pt, pi) => items.push({ ci, col: c.col, order: c.order, raw: c.raw, teacher: p.teachers.join(', '), grade: pt.grade || def, blocks: pt.blocks.join(' '), subject: p.subject, warn: pi === 0 ? p.warn : [] }));
+    });
+    const mapOpts = (name) => {
+      const m = matchRoom(name);
+      const o = (v, n) => `<option value="${v}" ${v === (m || 'new|') ? 'selected' : ''}>${n}</option>`;
+      return o('new|3', '새 교과교실 · 3층') + o('new|4', '새 교과교실 · 4층') + o('new|5', '새 교과교실 · 5층') + o('new|', '새 교과교실 · 층 모름') + o('newsp|', '새 특별실')
+        + (rooms().length ? `<optgroup label="있는 교실">${rooms().map(r => o(r.id, r.name)).join('')}</optgroup>` : '')
+        + GRADES.map(g => `<optgroup label="${g}학년 학급 교실">${Array.from({ length: Math.max(+S.D.grades[g].classes || 0, 10) }, (_, i) => o(`home-${g}-${i + 1}`, `${g}-${i + 1}`)).join('')}</optgroup>`).join('')
+        + o('skip', '빼기');
+    };
+    modal(`<h3>읽은 내용 확인 <small class="muted" style="font-size:14px;font-weight:500">${items.length}건</small></h3>
+      <p class="hint">틀린 곳은 바로 고치세요. 블록은 알파벳을 띄어 적어요(예: A B D). ⚠ 표시는 꼭 확인해 주세요.</p>
+      <h4 style="margin:10px 0 4px">교실 이름 맞추기</h4>
+      <div class="maps">${sh.columns.filter(n => items.some(i => i.col === n)).map(n => `<label class="mapi"><b>${esc(n)}</b><select data-map="${esc(n)}">${mapOpts(n)}</select></label>`).join('')}</div>
+      <h4 style="margin:14px 0 4px">신청</h4>
+      <div class="tablewrap tall"><table class="tbl rv"><thead><tr><th>넣기</th><th>교실</th><th class="l">원문</th><th>선생님</th><th>학년</th><th>블록</th><th>과목</th><th class="l">확인할 것</th></tr></thead><tbody>
+      ${items.map((it, i) => {
+        const miss = it.blocks.split(' ').filter(b => b && !(bs[it.grade]?.[b] || []).length);
+        const w = [...it.warn, ...(miss.length ? [`시간표에 없는 블록 ${miss.join(' ')}`] : [])];
+        return `<tr data-i="${i}" class="${w.length ? 'warnrow' : ''}"><td><input type="checkbox" data-r="on" ${it.blocks ? 'checked' : ''}></td><td>${esc(it.col)}<br><span class="slots">신청자${it.order}</span></td>
+          <td class="l raw">${esc(it.raw)}</td>
+          <td><input class="nm" data-r="teacher" value="${esc(it.teacher)}"></td>
+          <td><select data-r="grade">${GRADES.map(g => `<option ${g === it.grade ? 'selected' : ''}>${g}</option>`).join('')}</select></td>
+          <td><input data-r="blocks" value="${esc(it.blocks)}" style="width:90px"></td>
+          <td><input class="sj" data-r="subject" value="${esc(it.subject)}"></td>
+          <td class="l note">${w.length ? '⚠ ' + esc(w.join(' / ')) : ''}</td></tr>`;
+      }).join('')}</tbody></table></div>
+      <div class="row end" style="margin-top:12px">${replace ? '<span class="err" style="font-size:13.5px">지금 있는 신청을 모두 지우고 넣어요</span>' : ''}<button class="btn primary" id="rvGo">넣기</button></div>`, true);
+    $('#modal .box').classList.add('xwide');
+    $('#rvGo').onclick = () => {
+      // 교실 맞추기: 새 교실 만들기
+      const map = {};
+      document.querySelectorAll('[data-map]').forEach(sel => {
+        const name = sel.dataset.map, v = sel.value;
+        if (v === 'skip') map[name] = null;
+        else if (v.startsWith('new|') || v === 'newsp|') {
+          const ex = rooms().find(r => r.name.replace(/\s/g, '') === name.replace(/\s/g, ''));
+          if (ex) { map[name] = ex.id; return; }
+          const r = { id: newId(), name, floor: v.startsWith('new|') ? v.slice(4) : '', special: v === 'newsp|' };
+          rooms().push(r); map[name] = r.id;
+        } else {
+          map[name] = v;
+          const m = /^home-(\d)-(\d+)$/.exec(v); if (m && +S.D.grades[m[1]].classes < +m[2]) S.D.grades[m[1]].classes = +m[2];
+        }
+      });
+      if (replace) { S.D.lessons = []; S.D.result = null; }
+      const cells = {}, made = [];
+      let skipped = 0;
+      document.querySelectorAll('table.rv tbody tr').forEach(tr => {
+        const it = items[+tr.dataset.i], v = k => tr.querySelector(`[data-r="${k}"]`);
+        if (!v('on').checked || map[it.col] === null) return;
+        const blocks = [...new Set((v('blocks').value.toUpperCase().match(/[A-Z]/g) || []))];
+        const cell = cells[it.ci] ||= newId();
+        const teacher = v('teacher').value.split(/[,，·\s]+/).filter(Boolean).join('·') || '(이름 없음)';
+        blocks.forEach(b => {
+          const l = { id: newId(), cell, teacher, grade: v('grade').value, block: b, subject: v('subject').value.trim(), prefRoom: map[it.col] || '', prefFloor: '' };
+          if (S.D.lessons.some(x => x.teacher === l.teacher && x.grade === l.grade && x.block === l.block && x.prefRoom === l.prefRoom)) { skipped++; return; }
+          made.push(l);
+        });
+      });
+      S.D.lessons.push(...made);
+      closeModal(); S.lview = 'grid'; changed();
+      toast(`신청 ${Object.keys(cells).length}건 · 수업 ${made.length}개를 넣었어요.${skipped ? ` 이미 있던 ${skipped}개는 뺐어요.` : ''}`);
+    };
+  }
+  function vLessonList() {
     const bs = bslots(), d = S.draft;
     if (!usedB(d.grade).includes(d.block) && usedB(d.grade).length) d.block = usedB(d.grade)[0];
     const list = [...S.D.lessons].sort((a, b) => byName(a.grade, b.grade) || byName(a.block, b.block) || byName(a.teacher, b.teacher));
@@ -322,13 +541,12 @@
         <td><input class="sj" data-lf="subject" data-id="${l.id}" value="${esc(l.subject)}" placeholder="—"></td>
         <td><select data-lf="prefRoom" data-id="${l.id}">${roomOptions(l.prefRoom)}</select></td>
         <td><select data-lf="prefFloor" data-id="${l.id}">${floorOptions(l.prefFloor)}</select></td>
-        <td><button class="ic" data-act="dupLesson" data-id="${l.id}" title="복사">⧉</button><button class="ic" data-act="delLesson" data-id="${l.id}" title="지우기">✕</button></td>
+        <td><button class="ic" data-act="delLesson" data-id="${l.id}" title="지우기">✕</button></td>
       </tr>`;
     }).join('');
     const sum = GRADES.map(g => BLOCKS.map(b => { const n = S.D.lessons.filter(l => l.grade === g && l.block === b).length; return n ? `<span class="bsum"><i class="dot b${b}">${b}</i>${g}학년 ${n}개</span>` : ''; }).join('')).join('');
     return `
-    <section class="card">
-      <h2><b>3</b> 수업 · 희망 <small>수업 하나(선생님 · 학년 · 블록)는 그 블록의 모든 시간에 같은 교실을 써요</small></h2>
+      <p class="hint">블록 하나가 수업 하나예요. 신청표의 칸 하나(예: A, B, D)는 여기서 수업 3개로 보여요.</p>
       <div class="addform" id="addform">
         <label class="fld">선생님 <input id="lfName" placeholder="이름"></label>
         <div class="fld">학년 <div class="seg" id="lfGrade">${GRADES.map(g => `<button data-g="${g}" class="${g === d.grade ? 'on' : ''}">${g}학년</button>`).join('')}</div></div>
@@ -338,42 +556,17 @@
         <label class="fld">희망 층 <select id="lfFloor">${floorOptions(d.prefFloor)}</select></label>
         <button class="btn primary" data-act="addLesson">추가</button>
       </div>
-      <p class="hint">${(bs[d.grade]?.[d.block] || []).length ? `${d.grade}학년 ${d.block}블록: ${bs[d.grade][d.block].join(' · ')}` : `<span class="err">${d.grade}학년 시간표에 ${d.block}블록이 없어요</span>`} · 이름 칸에서 Enter를 누르면 바로 추가돼요. 학년 · 블록은 그대로 남아요.</p>
-      <details class="hint"><summary>엑셀에서 붙여 넣기</summary>
-        <p>한 줄에 수업 하나: <b>선생님, 학년, 블록, 과목, 희망 교실, 희망 층</b> (엑셀에서 복사하면 칸 구분도 돼요. 과목·희망은 비워도 돼요)</p>
-        <textarea id="bulk" rows="5" placeholder="김하늘	2	A	물리학Ⅰ	301	3층"></textarea>
-        <div class="row end"><button class="btn small" data-act="bulkAdd">붙여 넣은 수업 추가</button></div>
-      </details>
-    </section>
-    <section class="card">
-      <h2>수업 목록 <small>${S.D.lessons.length}개</small></h2>
-      <div class="bsums" style="margin:0 0 10px">${sum}</div>
+      <div class="bsums" style="margin:12px 0 10px">${sum}</div>
       ${S.D.lessons.length ? `<div class="tablewrap tall"><table class="tbl"><thead><tr><th>학년</th><th>블록</th><th>시간</th><th>선생님</th><th>과목</th><th>희망 교실</th><th>희망 층</th><th></th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`
-        : '<p class="empty">위에서 수업을 추가해 주세요.</p>'}
-    </section>`;
+        : '<p class="empty">아직 수업이 없어요.</p>'}`;
   }
   function addLesson() {
     const name = $('#lfName').value.trim();
     if (!name) { $('#lfName').focus(); toast('선생님 이름을 적어 주세요.'); return; }
-    S.D.lessons.push({ id: newId(), teacher: name, grade: S.draft.grade, block: S.draft.block, subject: $('#lfSubj').value.trim(), prefRoom: $('#lfRoom').value, prefFloor: $('#lfFloor').value });
+    S.D.lessons.push({ id: newId(), cell: newId(), teacher: name, grade: S.draft.grade, block: S.draft.block, subject: $('#lfSubj').value.trim(), prefRoom: $('#lfRoom').value, prefFloor: $('#lfFloor').value });
     S.draft.prefFloor = '';
     changed();
     $('#lfName').focus();
-  }
-  function parseBulk(text) {
-    const out = [], bad = [], miss = [];
-    String(text).replace(/\r/g, '').split('\n').forEach((line, i) => {
-      if (!line.trim()) return;
-      const c = (line.includes('\t') ? line.split('\t') : line.split(',')).map(x => x.trim());
-      const [teacher, gr = '', bl = '', subject = '', room = '', fl = ''] = c;
-      const grade = gr.replace(/[^0-9]/g, ''), block = (bl.toUpperCase().match(/[A-Z]/) || [''])[0];
-      if (!teacher || !GRADES.includes(grade) || !BLOCKS.includes(block)) { bad.push(i + 1); return; }
-      const r = room ? rooms().find(x => x.name.replace(/\s/g, '') === room.replace(/\s/g, '')) : null;
-      if (room && !r) miss.push(room);
-      const f = fl.replace(/[^0-9]/g, '');
-      out.push({ id: newId(), teacher, grade, block, subject, prefRoom: r?.id || '', prefFloor: FLOORS.includes(f) ? f : '' });
-    });
-    return { out, bad, miss };
   }
 
   // ───── ④ 배치 ─────
@@ -440,7 +633,7 @@
         const A = an.alts[l.id] || { home: [], whole: [], splits: [] };
         const slots = (bslots()[l.grade]?.[l.block] || []);
         h += `<div class="altc"><h4><i class="dot b${l.block}">${l.block}</i>${lessonTitle(l)}</h4>
-          <div class="hint" style="margin:2px 0">${slots.join(' · ')}${l.prefRoom ? ` · 희망 ${esc(roomById(l.prefRoom)?.name || '')}` : ''}${l.prefFloor ? ` · ${l.prefFloor}층` : ''}</div>
+          <div class="hint" style="margin:2px 0">${slots.join(' · ')}${l.prefRoom ? ` · 희망 ${esc(anyRoom(l.prefRoom)?.name || '')}` : ''}${l.prefFloor ? ` · ${l.prefFloor}층` : ''}</div>
           <div class="why">${esc(A.reason)}</div>`;
         if (A.whole.length) h += `<div class="cap">통째로 비어 있는 교실 (자동 배치에서 뺀 특별실)</div>` + A.whole.map(r => altOpt(l, r.name + ` <span class="hint">${floorName(r.floor)}</span>`, { kind: 'manual', room: r.id })).join('');
         h += `<div class="cap">빈 학급 교실 쓰기</div>` + (A.home.length ? A.home.map(r => altOpt(l, `${esc(r.name)} 학급 교실 <span class="hint">${floorName(r.floor)}</span>`, { kind: 'home', room: r.id })).join('') : '<div class="empty">그 시간에 모두 비는 학급 교실이 없어요</div>');
@@ -460,7 +653,7 @@
       ${rows.map(x => { const l = x.l, k = l.grade + l.block, sep = prev && prev !== k; prev = k; const lock = !!R.locked?.[l.id];
         return `<tr class="${sep ? 'gsep' : ''}"><td>${l.grade}</td><td><i class="dot b${l.block}">${l.block}</i></td><td class="slots">${l.slots.join(' · ') || '—'}</td>
           <td><b>${esc(l.teacher)}</b></td><td class="slots">${esc(l.subject) || ''}</td>
-          <td class="slots">${[l.prefRoom ? esc(roomById(l.prefRoom)?.name || '(지운 교실)') : '', l.prefFloor ? l.prefFloor + '층' : ''].filter(Boolean).join(' · ') || '—'}</td>
+          <td class="slots">${[l.prefRoom ? esc(anyRoom(l.prefRoom)?.name || '(지운 교실)') : '', l.prefFloor ? l.prefFloor + '층' : ''].filter(Boolean).join(' · ') || '—'}</td>
           <td><button class="btn small ghost" data-act="change" data-id="${l.id}">${roomsText(x)}</button></td>
           <td><span class="st ${x.status}">${STATUS[x.status]}</span></td>
           <td><button class="ic ${lock ? 'lockon' : ''}" data-act="lock" data-id="${l.id}" title="${lock ? '고정 풀기' : '이 교실로 고정'}">${lock ? '🔒' : '🔓'}</button></td>
@@ -554,27 +747,19 @@
     switch (act) {
       case 'addRoom': { const inp = document.querySelector(`[data-addroom="${t.dataset.floor}"]`); addRooms(t.dataset.floor, inp.value, false); break; }
       case 'addSpecial': addRooms($('#spFloor').value, $('#spName').value, true); break;
-      case 'renameRoom': {
-        const r = roomById(id), n = await ask('교실 이름', { ok: '바꾸기', input: r.name }); if (n == null || !n.trim() || n.trim() === r.name) break;
-        if (rooms().some(x => x.id !== id && x.name.replace(/\s/g, '') === n.trim().replace(/\s/g, ''))) { toast('같은 이름의 교실이 있어요.'); break; }
-        r.name = n.trim(); changed(); break;
-      }
+      case 'editRoom': openRoom(id); break;
+      case 'lview': S.lview = t.dataset.v; render(); break;
+      case 'editCell': openCell(t.dataset.room || '', t.dataset.key || ''); break;
+      case 'pasteSheet': openPaste(); break;
       case 'delRoom': {
         const r = roomById(id), used = S.D.lessons.filter(l => l.prefRoom === id);
         if (!await ask(`${r.name} 교실을 지울까요?${used.length ? `\n이 교실을 희망한 수업 ${used.length}개의 희망 교실이 비워져요.` : ''}`, { ok: '지우기', danger: true })) break;
         S.D.rooms = rooms().filter(x => x.id !== id); used.forEach(l => l.prefRoom = '');
+        closeModal();
         changed(); break;
       }
       case 'addLesson': addLesson(); break;
       case 'delLesson': { const l = L(); if (!await ask(`${l.teacher} 선생님 ${l.grade}학년 ${l.block} 수업을 지울까요?`, { ok: '지우기', danger: true })) break; S.D.lessons = S.D.lessons.filter(x => x.id !== id); changed(); break; }
-      case 'dupLesson': { const l = L(); S.D.lessons.push({ ...clone(l), id: newId() }); changed(); toast('같은 수업을 하나 더 만들었어요. 블록을 바꿔 주세요.'); break; }
-      case 'bulkAdd': {
-        const { out, bad, miss } = parseBulk($('#bulk').value);
-        if (!out.length) { toast('읽을 수 있는 줄이 없어요. 선생님, 학년, 블록 순서인지 확인해 주세요.'); break; }
-        S.D.lessons.push(...out); changed();
-        toast(`${out.length}개를 추가했어요.` + (bad.length ? ` 읽지 못한 줄: ${bad.join(', ')}` : '') + (miss.length ? ` 없는 교실: ${[...new Set(miss)].join(', ')}` : ''));
-        break;
-      }
       case 'run': run(); break;
       case 'clearResult': if (await ask('배치 결과와 고정한 교실을 모두 지울까요?', { ok: '지우기', danger: true })) { S.D.result = null; changed(); } break;
       case 'lock': {
@@ -626,7 +811,8 @@
       const f = t.dataset.f, D = S.D;
       if (f === 'periods') D.periods = +t.value;
       else if (f === 'classes') D.grades[t.dataset.g].classes = Math.max(0, Math.min(20, +t.value || 0));
-      else if (f === 'hfloor') D.grades[t.dataset.g].floor = t.value;
+      else if (f === 'hfloor') D.grades[t.dataset.g].floor = t.value.replace(/[^0-9]/g, '');
+      else if (f === 'cfloor') { const G = D.grades[t.dataset.g]; G.floors ||= {}; const v = t.value.replace(/[^0-9]/g, ''); if (v) G.floors[t.dataset.k] = v; else delete G.floors[t.dataset.k]; }
       else if (f === 'useSpecial') D.useSpecial = t.checked;
       changed(); return;
     }

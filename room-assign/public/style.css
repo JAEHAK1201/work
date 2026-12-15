@@ -234,3 +234,43 @@ details>summary{cursor:pointer;font-weight:700}
 .ctx .mini.none{background:linear-gradient(to top right,#fff calc(50% - .6px),#333 calc(50% - .6px),#333 calc(50% + .6px),#fff calc(50% + .6px))}
 .ctxetc{display:flex;gap:6px;padding:6px 6px 4px;border-top:1px dashed var(--line);margin-top:4px}
 .ctxetc input{flex:1;min-width:0;padding:4px 8px}
+.row.between{justify-content:space-between}
+
+/* ② 학급 교실 층 */
+.hmrow{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;padding:10px 0;border-top:1px dashed var(--line)}
+.hmrow:first-of-type{border-top:0}
+.hmrow>b{width:50px;padding-bottom:6px}
+.hmrow input[type=number]{width:70px}
+.hmrow .chips{margin:0;flex-basis:100%}
+.unit{display:inline-flex;align-items:center;gap:5px;color:var(--ink);font-weight:500}
+input.flin{width:34px;padding:1px 4px;border-radius:6px;text-align:center;font-size:13px;margin-left:4px}
+input.flin.wide{width:60px;font-size:15px;padding:5px 8px}
+
+/* ③ 신청표 — 지금 쓰는 엑셀 양식 모양 */
+.sheet{border-collapse:collapse;font-size:12.5px;background:#fff}
+.sheet th,.sheet td{border:1px solid #9aa3ad;text-align:center;vertical-align:middle}
+.sheet thead th{background:#DCE6F2;position:sticky;top:0;z-index:1;padding:6px 6px;min-width:96px;font-weight:700;font-size:13px}
+.sheet thead th small{display:block;font-weight:500;color:var(--muted);font-size:11px}
+.sheet th.lab{background:#fff;min-width:64px;font-weight:500;position:sticky;left:0;z-index:2}
+.sheet thead th.lab{z-index:3}
+.rq{min-width:96px;max-width:130px;height:74px;padding:4px 5px;cursor:pointer;line-height:1.35}
+.rq:hover{box-shadow:inset 0 0 0 2px var(--ink)}
+.rq b{font-size:13px}
+.rq .sj{color:var(--ink);font-size:12px;word-break:keep-all}
+.rq .bl{margin-top:3px;display:flex;flex-wrap:wrap;gap:2px;justify-content:center;align-items:center}
+.rq .bl .g{font-size:10.5px;color:var(--muted);margin:0 2px}
+.rq .dot{width:18px;height:18px;font-size:11px;border-radius:5px;border-width:1px}
+.rq.add{color:#c3cbd4;font-size:18px}
+.rq.add:hover{color:var(--ink);background:var(--soft)}
+.rq.none{background:#fafbfc;cursor:default}
+.rq.none:hover{box-shadow:none}
+.rq.conf{background:#FFF27A}
+/* 붙여 넣기 확인 */
+.modal .box.xwide{max-width:1100px}
+.maps{display:flex;flex-wrap:wrap;gap:6px 10px}
+.mapi{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line-strong);border-radius:10px;padding:4px 6px 4px 10px;font-size:13.5px}
+.mapi select{padding:2px 6px;font-size:13px}
+.rv td.raw{white-space:pre-line;font-size:12px;color:var(--muted);min-width:150px;max-width:220px}
+.rv tr.warnrow td{background:#FFFBEA}
+.rv input.sj{width:150px}
+.rv input.nm{width:150px}
