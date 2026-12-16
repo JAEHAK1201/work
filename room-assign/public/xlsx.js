@@ -126,7 +126,12 @@ const Xlsx = (() => {
     return Array.from(rows, r => Array.from(r || [], x => (x ?? '').toString()));
   }
 
-  function download(blob, name) {
+  async function download(blob, name) {
+    // 미리보기(Claude 아티팩트) 안에서는 그쪽 저장 기능으로
+    if (window.claude && typeof window.claude.use === 'function') {
+      const d = await window.claude.use('downloads').catch(() => null);
+      if (d) { try { await d.save({ filename: name, data: blob }); } catch (e) { if (e?.code !== 'declined') throw new Error(e?.message || '저장하지 못했어요'); } return; }
+    }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }

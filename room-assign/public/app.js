@@ -394,7 +394,7 @@
       { name: '적는 방법', rows: guide, cols: [12, 90] },
       { name: '교실 목록', rows: [[{ v: '교실', s: 1 }, { v: '구분', s: 1 }], ...list.map(r => [r.name, r.sub])], cols: [20, 18], freeze: 1 },
     ];
-    Xlsx.download(Xlsx.build(sheets), `${S.year} 교실 신청 양식.xlsx`);
+    Xlsx.download(Xlsx.build(sheets), `${S.year} 교실 신청 양식.xlsx`).catch(e => toast(e.message));
     toast(list.length ? '신청 양식을 내려받았어요.' : '신청 양식을 내려받았어요. ② 교실을 먼저 넣으면 교실 목록이 양식에 들어가요.');
   }
   const usedB = g => BLOCKS.filter(b => bslots()[g][b].length);
@@ -873,8 +873,7 @@
   // ───────────── 도구 ─────────────
   $('#exportBtn').onclick = () => {
     const blob = new Blob([JSON.stringify({ app: 'room-assign', year: S.year, term: S.term, data: S.D }, null, 1)], { type: 'application/json' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `교실배치_${S.year}.json`; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    Xlsx.download(blob, `교실배치_${S.year}.json`).catch(e => toast(e.message));
   };
   $('#importFile').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
