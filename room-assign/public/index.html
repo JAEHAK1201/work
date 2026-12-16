@@ -30,13 +30,14 @@
 <div id="login" class="center" hidden>
   <div class="card narrow">
     <h2>시작하기</h2>
-    <p class="muted">구글 시트에 저장해요. 시트의 Apps Script에 정한 비밀번호를 넣어 주세요.</p>
+    <p class="muted setup-only">구글 시트에 저장해요. 시트의 Apps Script에 정한 비밀번호를 넣어 주세요.</p>
+    <p class="muted shared-only" hidden>함께 쓰는 비밀번호를 넣으면 같은 화면에서 같이 작업할 수 있어요.</p>
     <label class="fld" id="loginUrlBox">시트 연결 주소 (Apps Script 웹 앱 URL)
       <input class="inp" id="loginUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
     <label class="fld">비밀번호 <input class="inp" id="loginPw" type="password" autocomplete="current-password"></label>
     <button class="btn primary" id="loginBtn" style="margin-top:12px">시작</button>
     <p id="loginMsg" class="err"></p>
-    <p class="hint">처음이면 README의 '구글 시트 연결하기'를 따라 시트를 만들어요. 연습은 주소 끝에 <b>?mock</b>을 붙여 열어요.</p>
+    <p class="hint setup-only">처음이면 README의 '구글 시트 연결하기'를 따라 시트를 만들어요. 연습은 주소 끝에 <b>?mock</b>을 붙여 열어요.</p>
   </div>
 </div>
 

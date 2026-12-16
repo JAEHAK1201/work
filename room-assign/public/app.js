@@ -117,6 +117,8 @@
     $('#loginMsg').textContent = msg; $('#who').textContent = '';
     $('#accessBtn').hidden = true; $('#logoutBtn').hidden = true;
     $('#loginUrlBox').hidden = !S.api.needUrl;
+    document.querySelectorAll('#login .setup-only').forEach(e => e.hidden = !S.api.needUrl);
+    document.querySelectorAll('#login .shared-only').forEach(e => e.hidden = S.api.needUrl);
     if (S.api.needUrl && !$('#loginUrl').value) $('#loginUrl').value = S.api.url || '';
     ($('#loginUrlBox').hidden || $('#loginUrl').value ? $('#loginPw') : $('#loginUrl')).focus();
   }
