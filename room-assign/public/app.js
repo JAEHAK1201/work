@@ -1168,11 +1168,20 @@ ${list.map(page).join('\n')}
         const D = S.D;
         if ($('#cpTT').checked) { D.periods = src.periods; D.grades = src.grades; }
         if ($('#cpRooms').checked) { D.rooms = src.rooms; D.useSpecial = src.useSpecial; }
+        let lost = 0;
         if ($('#cpLessons').checked) {
+          // 교과교실·특별실은 이름으로 다시 찾고, 학급 교실(home-학년-반)은 그대로 둬요
           const nameOf = new Map(src.rooms.map(r => [r.id, r.name]));
-          D.lessons = src.lessons.map(l => { const nm = nameOf.get(l.prefRoom); const r = nm && D.rooms.find(x => x.name === nm); return r ? { ...l, id: newId(), prefRoom: r.id } : null; }).filter(Boolean);
+          D.lessons = src.lessons.map(l => {
+            const h = /^home-(\d)-(\d+)$/.exec(l.prefRoom);
+            if (h) { if (+D.grades[h[1]].classes < +h[2]) D.grades[h[1]].classes = +h[2]; return { ...l, id: newId() }; }
+            const nm = nameOf.get(l.prefRoom); const r = nm && D.rooms.find(x => x.name === nm);
+            if (!r) { lost++; return null; }
+            return { ...l, id: newId(), prefRoom: r.id };
+          }).filter(Boolean);
         }
-        D.result = null; closeModal(); changed(); toast(`${y}학년도 자료를 가져왔어요.`);
+        D.result = null; closeModal(); changed();
+        toast(`${y}학년도 자료를 가져왔어요.` + (lost ? ` 지금 교실 목록에 없는 교실을 신청한 ${lost}건은 빠졌어요.` : ''));
       };
     } finally { busy(-1); }
   };
