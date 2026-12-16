@@ -660,104 +660,101 @@
     return out;
   }
   const lessonTitle = l => `${l.grade}학년 ${l.block} · ${esc(l.teacher)}${l.subject ? ` <span class="muted">(${esc(l.subject)})</span>` : ''}`;
-  const roomsText = row => {
-    if (!row.rooms.length) return '—';
-    if (row.rooms.length === 1) return `<span class="rm">${esc(row.rooms[0].name)}</span>`;
-    const g = {}; Object.entries(row.by).forEach(([s, rid]) => (g[rid] ||= []).push(s));
-    return row.rooms.map(r => `<span class="rm">${esc(r.name)}</span> <span class="slots">${g[r.id].join('·')}</span>`).join('<br>');
-  };
+  // 배치 결과: 신청표와 같은 모양 (교실마다 배정된 신청) + 그 아래 '요구대로 못 한 것'
   function vResult() {
-    const R = S.D.result, ck = checks();
+    const R = S.D.result, bad = checks().filter(c => !c.ok);
     let h = `
     <section class="card">
-      <h2><b>4</b> 배치 <small>신청 교실 → 같은 층 교실 순서로 최대한 맞추고, 같은 선생님 수업은 되도록 같은 교실로</small></h2>
-      <ul class="checks-list">${ck.map(c => `<li class="${c.ok ? '' : c.warn ? 'warn' : 'bad'}"><span class="mk">${c.ok ? '✓' : '!'}</span><span>${esc(c.t)}${c.sub ? `<br><span class="hint">${esc(c.sub)}</span>` : ''}</span></li>`).join('')}</ul>
-      <div class="row" style="margin-top:12px">
+      <h2><b>4</b> 배치 <small>신청 교실 → 같은 층 교실 순서로 최대한 맞춰요</small></h2>
+      ${bad.length ? `<ul class="checks-list">${bad.map(c => `<li class="${c.warn ? 'warn' : 'bad'}"><span class="mk">!</span><span>${esc(c.t)}${c.sub ? `<br><span class="hint">${esc(c.sub)}</span>` : ''}</span></li>`).join('')}</ul>` : ''}
+      <div class="row" style="margin-top:${bad.length ? 12 : 0}px">
         <button class="btn primary" data-act="run" ${S.running || !S.D.lessons.length || !rooms().length ? 'disabled' : ''}>${R ? '다시 배치하기' : '배치 시작'}</button>
         ${R ? `<button class="btn small ghost" data-act="clearResult">결과 지우기</button>` : ''}
         ${S.running ? '<span class="progress"><span class="spin" style="width:18px;height:18px;border-width:3px"></span>배치하는 중…</span>' : ''}
-        ${R ? `<span class="hint">${new Date(R.at).toLocaleString('ko-KR')} 배치 · 🔒 고정한 수업은 다시 배치해도 그대로예요</span>` : ''}
+        ${R ? `<span class="hint">${new Date(R.at).toLocaleString('ko-KR')} 배치 · 블록을 누르면 교실을 직접 바꿀 수 있어요</span>` : ''}
       </div>
-      ${R && stale() ? `<div class="msg warn">배치한 뒤에 시간표 · 교실 · 수업이 바뀌었어요. <b>다시 배치하기</b>를 눌러 주세요.</div>` : ''}
+      ${R && stale() ? `<div class="msg warn">배치한 뒤에 시간표 · 교실 · 신청이 바뀌었어요. <b>다시 배치하기</b>를 눌러 주세요.</div>` : ''}
     </section>`;
     if (!R) return h;
-    const an = analysis(), st = an.stats;
-    h += `<div class="stats">
-      <div class="stat"><div class="k">수업</div><div class="v">${st.total}<small>개</small></div></div>
-      <div class="stat good"><div class="k">교실 배정</div><div class="v">${st.placed}<small>개</small></div></div>
-      <div class="stat"><div class="k">신청 교실 그대로</div><div class="v">${st.pref}<small>/ ${st.prefWant}</small></div></div>
-      <div class="stat"><div class="k">같은 층까지</div><div class="v">${st.floor}<small>/ ${st.floorWant}</small></div></div>
-      <div class="stat ${st.none ? 'bad' : st.alt ? 'alt' : ''}"><div class="k">${st.none ? '미배정' : '대안 적용'}</div><div class="v">${st.none || st.alt}<small>개${st.none && st.alt ? ` · 대안 ${st.alt}` : ''}</small></div></div>
-    </div>`;
+    const an = analysis();
     if (an.clash.length) h += `<div class="msg err">같은 시간에 같은 교실이 겹쳐요: ${an.clash.map(c => `${esc(an.P.byId.get(c.rid)?.name || '?')} ${c.s} (${esc(an.lab(c.a))} / ${esc(an.lab(c.b))})`).join(', ')}</div>`;
-    // 못 넣은 수업과 대안
-    const none = an.rows.filter(r => r.status === 'none');
-    if (none.length) {
-      h += `<section class="card"><h2>못 넣은 수업 · 대안 <small>${none.length}개 — 적용하면 🔒 고정돼요</small></h2><div class="alts">`;
-      none.forEach(({ l }) => {
-        const A = an.alts[l.id] || { home: [], whole: [], splits: [] };
-        const slots = (bslots()[l.grade]?.[l.block] || []);
-        h += `<div class="altc"><h4><i class="dot b${l.block}">${l.block}</i>${lessonTitle(l)}</h4>
-          <div class="hint" style="margin:2px 0">${slots.join(' · ')}${l.prefRoom ? ` · 신청 ${esc(anyRoom(l.prefRoom)?.name || '')}` : ''}</div>
-          <div class="why">${esc(A.reason)}</div>`;
-        if (A.whole.length) h += `<div class="cap">통째로 비어 있는 교실 (자동 배치에서 뺀 특별실)</div>` + A.whole.map(r => altOpt(l, r.name + ` <span class="hint">${floorName(r.floor)}</span>`, { kind: 'manual', room: r.id })).join('');
-        h += `<div class="cap">빈 학급 교실 쓰기</div>` + (A.home.length ? A.home.map(r => altOpt(l, `${esc(r.name)} 학급 교실 <span class="hint">${floorName(r.floor)}</span>`, { kind: 'home', room: r.id })).join('') : '<div class="empty">그 시간에 모두 비는 학급 교실이 없어요</div>');
-        h += `<div class="cap">시간을 나눠 두 교실 쓰기</div>` + (A.splits.length ? A.splits.map((sp, i) => {
-          const g = {}; Object.entries(sp.by).forEach(([s, rid]) => (g[rid] ||= []).push(s));
-          return altOpt(l, sp.rooms.map(r => `${slots.filter(s => sp.by[s] === r.id).join('·')} → <b>${esc(r.name)}</b>${r.home ? '<span class="hint">(학급)</span>' : ''}`).join(' / '), { kind: 'split', i });
-        }).join('') : '<div class="empty">두 교실로 나눠도 안 돼요. 교실을 더 넣거나 다른 수업을 옮겨 보세요.</div>');
-        h += `<div class="row end"><button class="btn small ghost" data-act="change" data-id="${l.id}">직접 고르기</button></div></div>`;
+    return h + resultSheet(an) + misses(an);
+  }
+  // 교실마다 배정된 신청 (같은 신청 묶음은 한 칸)
+  function resultSheet(an) {
+    const rowOf = new Map(an.rows.map(x => [x.l.id, x]));
+    const byRoom = new Map();   // 교실id → Map(묶음키 → [{l, slots(그 교실에서 쓰는 시간)}])
+    S.D.lessons.forEach(l0 => {
+      const x = rowOf.get(l0.id); if (!x?.by) return;
+      const per = {}; Object.entries(x.by).forEach(([sl, rid]) => (per[rid] ||= []).push(sl));
+      Object.entries(per).forEach(([rid, sl]) => {
+        if (!byRoom.has(rid)) byRoom.set(rid, new Map());
+        const m = byRoom.get(rid), k = gkey(l0);
+        if (!m.has(k)) m.set(k, []);
+        m.get(k).push({ l: x.l, slots: sl, part: sl.length < x.l.slots.length });
       });
-      h += `</div></section>`;
-    }
-    // 수업별 결과
-    const rows = [...an.rows].sort((a, b) => byName(a.l.grade, b.l.grade) || byName(a.l.block, b.l.block) || byName(a.l.teacher, b.l.teacher));
-    let prev = '';
-    h += `<section class="card"><h2>수업별 교실 <small>교실을 눌러 직접 바꿀 수 있어요</small></h2>
-      <div class="tablewrap tall"><table class="tbl"><thead><tr><th>학년</th><th>블록</th><th>시간</th><th>선생님</th><th>과목</th><th>신청 교실</th><th>배정 교실</th><th>결과</th><th>고정</th><th class="l">메모</th></tr></thead><tbody>
-      ${rows.map(x => { const l = x.l, k = l.grade + l.block, sep = prev && prev !== k; prev = k; const lock = !!R.locked?.[l.id];
-        return `<tr class="${sep ? 'gsep' : ''}"><td>${l.grade}</td><td><i class="dot b${l.block}">${l.block}</i></td><td class="slots">${l.slots.join(' · ') || '—'}</td>
-          <td><b>${esc(l.teacher)}</b></td><td class="slots">${esc(l.subject) || ''}</td>
-          <td class="slots">${l.prefRoom ? esc(anyRoom(l.prefRoom)?.name || '(지운 교실)') : '—'}</td>
-          <td><button class="btn small ghost" data-act="change" data-id="${l.id}">${roomsText(x)}</button></td>
-          <td><span class="st ${x.status}">${STATUS[x.status]}</span></td>
-          <td><button class="ic ${lock ? 'lockon' : ''}" data-act="lock" data-id="${l.id}" title="${lock ? '고정 풀기' : '이 교실로 고정'}">${lock ? '🔒' : '🔓'}</button></td>
-          <td class="note">${esc(x.note)}</td></tr>`; }).join('')}
-      </tbody></table></div></section>`;
-    h += matrix(an);
-    return h;
+    });
+    const reg = f => rooms().filter(r => !r.special && (f ? r.floor === f : !FLOORS.includes(r.floor))).sort((a, b) => byName(a.name, b.name));
+    const cols = [
+      ...regFloors().flatMap(f => reg(f).map(r => ({ id: r.id, name: r.name, sub: floorName(r.floor) }))),
+      ...rooms().filter(r => r.special).sort((a, b) => byName(a.name, b.name)).map(r => ({ id: r.id, name: r.name, sub: '특별실' })),
+      ...homes().filter(h => byRoom.has(h.id)).map(h => ({ id: h.id, name: h.name, sub: `학급 · ${floorName(h.floor)}` }))];
+    const lists = new Map(cols.map(c => [c.id, [...(byRoom.get(c.id)?.values() || [])]]));
+    const nrows = Math.max(1, ...[...lists.values()].map(l => l.length));
+    const cell = (c, ent) => {
+      if (!ent) return '<td class="rq none"></td>';
+      const l0 = ent[0].l, want = l0.prefRoom, moved = want !== c.id;
+      const byG = {}; ent.forEach(e => (byG[e.l.grade] ||= []).push(e));
+      return `<td class="rq res ${moved ? 'moved' : ''}" title="${moved ? '신청: ' + esc(anyRoom(want)?.name || '(지운 교실)') : '신청한 교실'}">
+        <b>${esc(l0.teacher)}</b><div class="sj">${esc(l0.subject)}</div>
+        <div class="bl">${Object.entries(byG).sort().map(([g, es]) => `<span class="g">${g}학년</span>${es.sort((a, b) => byName(a.l.block, b.l.block)).map(e =>
+          `<i class="dot b${e.l.block} pick" data-act="change" data-id="${e.l.id}" title="${e.part ? e.slots.join('·') + '만 이 교실' : e.l.slots.join('·')} · 눌러서 교실 바꾸기">${e.l.block}</i>${e.part ? `<span class="g">${e.slots.join('·')}</span>` : ''}`).join('')}`).join(' ')}</div>
+        ${moved ? `<div class="from">신청 ${esc(anyRoom(want)?.name || '(지운 교실)')}</div>` : ''}</td>`;
+    };
+    if (!cols.length) return '';
+    return `<section class="card"><h2>배치 결과 <small>파란 칸 = 신청한 교실이 아닌 곳으로 옮긴 수업</small></h2>
+      <div class="tablewrap tall"><table class="sheet"><thead><tr><th class="lab"></th>${cols.map(c => `<th><div>${esc(c.name)}</div><small>${esc(c.sub)}</small></th>`).join('')}</tr></thead>
+      <tbody>${Array.from({ length: nrows }, (_, i) => `<tr><th class="lab">${i + 1}</th>${cols.map(c => cell(c, lists.get(c.id)[i])).join('')}</tr>`).join('')}</tbody></table></div></section>`;
+  }
+  // 요구대로 못 한 것: 무엇을 · 왜 · 그래서 어떻게
+  function misses(an) {
+    const R = S.D.result, nm = id => esc(anyRoom(id)?.name || an.P.byId.get(id)?.name || '(지운 교실)');
+    const list = an.rows.filter(x => x.status !== 'pref')
+      .sort((a, b) => (a.status === 'none' ? 0 : 1) - (b.status === 'none' ? 0 : 1) || byName(a.l.grade, b.l.grade) || byName(a.l.block, b.l.block) || byName(a.l.teacher, b.l.teacher));
+    if (!list.length) return `<section class="card"><h2>요구대로 못 한 것</h2><div class="msg ok">모든 수업을 신청한 교실 그대로 배치했어요. ✓</div></section>`;
+    const nNone = list.filter(x => x.status === 'none').length;
+    const items = list.map(x => {
+      const l = x.l, A = an.alts[l.id];
+      const head = `<i class="dot b${l.block}">${l.block}</i><b>${esc(l.teacher)}</b> ${l.grade}학년 ${esc(l.subject || '')} <span class="hint" style="margin:0">${l.slots.join('·')} · 신청 ${nm(l.prefRoom)}</span>`;
+      const manual = !!R.locked?.[l.id];
+      const pr = an.P.byId.get(l.prefRoom), cf = pr ? an.conflictsFor(pr, l) : [];
+      const byWho = {}; cf.forEach(c => (byWho[c.why] ||= []).push(c.s));
+      const why = cf.length ? `신청한 ${pr.name}을(를) ` + Object.entries(byWho).map(([w, ss]) => `${ss.join('·')}에 ${w === '학급 수업' ? '학급 수업이' : w.replace(/^(\d학년 [A-Z]) (.+)$/, '$2 선생님($1)') + ' 수업이'}`).join(', ') + ' 쓰고 있어요'
+        : x.note ? x.note : manual ? '직접 고른 교실이에요' : '다른 수업과 함께 맞추느라 옮겼어요';
+      let did;
+      if (x.status === 'none') did = `<span class="err">교실을 못 정했어요.</span> ${esc(A?.reason || '')}`;
+      else if (x.status === 'split') { const g = {}; Object.entries(x.by).forEach(([sl, rid]) => (g[rid] ||= []).push(sl)); did = '시간을 나눠 두 교실을 써요: ' + Object.entries(g).map(([rid, sl]) => `${sl.join('·')} → <b>${nm(rid)}</b>`).join(', '); }
+      else if (x.status === 'home') did = `빈 학급 교실 <b>${nm(x.rooms[0].id)}</b>을(를) 써요.`;
+      else if (x.status === 'floor') did = `같은 층 <b>${nm(x.rooms[0].id)}</b>(으)로 옮겼어요.`;
+      else did = `같은 층에 빈 교실이 없어 <b>${nm(x.rooms[0].id)}</b> (${floorName(x.rooms[0].floor)})(으)로 옮겼어요.`;
+      let alt = '';
+      if (x.status === 'none' && A) {
+        const slots = l.slots;
+        const opts = [
+          ...A.whole.map(r => altOpt(l, `<b>${esc(r.name)}</b> 쓰기 <span class="hint">${floorName(r.floor)}</span>`, { kind: 'manual', room: r.id })),
+          ...A.home.slice(0, 3).map(r => altOpt(l, `빈 학급 교실 <b>${esc(r.name)}</b> 쓰기`, { kind: 'home', room: r.id })),
+          ...A.splits.slice(0, 3).map((sp, i) => altOpt(l, '나눠 쓰기: ' + sp.rooms.map(r => `${slots.filter(s => sp.by[s] === r.id).join('·')} → <b>${esc(r.name)}</b>`).join(' / '), { kind: 'split', i }))];
+        alt = `<div class="alts1">${opts.length ? opts.join('') : '<div class="empty">쓸 수 있는 대안이 없어요. 교실을 더 넣거나 다른 수업을 옮겨 보세요.</div>'}</div>`;
+      }
+      return `<li class="${x.status === 'none' ? 'none' : ''}"><div class="mh">${head}</div>
+        ${x.status === 'none' && !x.note ? '' : `<div><span class="k">왜</span>${esc(why)}</div>`}
+        <div><span class="k">${x.status === 'none' ? '결과' : '그래서'}</span>${did}</div>${alt}</li>`;
+    }).join('');
+    return `<section class="card"><h2>요구대로 못 한 것 <small>${list.length}개${nNone ? ` · 그중 교실을 못 정한 수업 ${nNone}개 (대안을 누르면 적용돼요)` : ''}</small></h2>
+      <ul class="miss">${items}</ul></section>`;
   }
   function altOpt(l, label, o) {
     return `<div class="opt"><span>${label}</span><button class="btn small" data-act="applyAlt" data-id="${l.id}" data-kind="${o.kind}" ${o.room ? `data-room="${o.room}"` : ''} ${o.i !== undefined ? `data-i="${o.i}"` : ''}>적용</button></div>`;
-  }
-  // 교실 × 시간 현황
-  function matrix(an) {
-    const bs = bslots(), used = new Set();
-    GRADES.forEach(g => BLOCKS.forEach(b => bs[g][b].forEach(s => used.add(s))));
-    const cols = Solver.slotList(+S.D.periods).filter(s => used.has(s));
-    if (!cols.length) return '';
-    const days = DAYS.map(d => [d, cols.filter(s => s[0] === d)]).filter(x => x[1].length);
-    const homesUsed = homes().filter(h => an.occ.has(h.id));
-    const groups = [...FLOORS.map(f => [`${f}층`, rooms().filter(r => !r.special && r.floor === f).sort((a, b) => byName(a.name, b.name))]),
-      ['특별실', rooms().filter(r => r.special).sort((a, b) => byName(a.name, b.name))], ['학급 교실 (대안)', homesUsed]].filter(g => g[1].length);
-    const who = s => GRADES.map(g => { const v = S.D.grades[g].grid[s] || ''; return BLOCKS.includes(v) ? `${g}${v}` : ''; }).filter(Boolean).join(' ');
-    let h = `<section class="card"><h2>교실 현황 <small>교실 × 시간 · 칸 = 학년·블록 선생님</small></h2>
-      <div class="tablewrap tall"><table class="mx"><thead>
-      <tr><th rowspan="2" style="z-index:2;left:0">교실</th>${days.map(([d, ss]) => `<th class="day" colspan="${ss.length}">${d}</th>`).join('')}</tr>
-      <tr>${days.map(([, ss]) => ss.map((s, i) => `<th class="${i ? '' : 'day'}" title="${who(s)}">${s.slice(1)}<br><span style="font-size:11px">${who(s)}</span></th>`).join('')).join('')}</tr></thead><tbody>`;
-    groups.forEach(([gname, list]) => {
-      h += `<tr class="fl"><th colspan="${cols.length + 1}">${gname}</th></tr>`;
-      list.forEach(r => {
-        h += `<tr><th>${esc(r.name)}</th>${days.map(([, ss]) => ss.map((s, i) => {
-          const id = an.occ.get(r.id)?.get(s), l = id && an.lById.get(id);
-          const cls = i ? '' : 'd0';
-          if (l) return `<td class="${cls} b${l.block}" title="${esc(`${l.grade}학년 ${l.block} ${l.teacher} ${l.subject || ''}`)}"><b>${l.grade}${l.block}</b> ${esc(l.teacher)}</td>`;
-          if (r.home && !Solver.homeFree(S.D, r.home, s)) return `<td class="${cls} na" title="학급 수업"></td>`;
-          return `<td class="${cls}"></td>`;
-        }).join('')).join('')}</tr>`;
-      });
-    });
-    return h + `</tbody></table></div><p class="hint">빗금 = 그 학급이 수업 중이라 쓸 수 없는 시간</p></section>`;
   }
   function run() {
     if (S.running) return;
