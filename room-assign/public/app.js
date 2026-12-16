@@ -864,7 +864,7 @@
         <label class="check" style="margin:0"><input type="checkbox" data-f="petc" ${S.D.print.etc ? 'checked' : ''}> 시간표의 기타 내용(자치 · 동아리 등)도 넣기</label>
         <span style="flex:1"></span>
         <button class="btn small ghost" data-act="pickAll">모두 고르기</button><button class="btn small ghost" data-act="pickNone">모두 풀기</button>
-        <button class="btn primary" data-act="printTT" ${pk ? '' : 'disabled'}>고른 교실 시간표 받기 (${pk}개)</button>
+        <button class="btn primary" data-act="printTT" ${pk ? '' : 'disabled'}>고른 교실 시간표 PDF 받기 (${pk}개)</button>
       </div>
       <p class="hint">특별실 수업(파랑)과 칸을 눌러 직접 적은 내용(초록)이 있는 시간은 <b>다시 배치</b>할 때 피해요. 칸에 <b>/</b> 만 적으면 빗금(사용 안 함)이에요. 노란 칸은 겹치는 곳이에요.</p>
       ${!S.D.result ? '<div class="msg info">아직 배치 전이에요. ④ 배치를 하면 수업이 채워져요.</div>' : ''}
@@ -957,7 +957,7 @@
     if (c.nt) $('#ntDel').onclick = () => set('');
   }
   // 인쇄용 교실 시간표 (보내 준 양식: 학년도·학기 / 제목 상자 / 요일 × 교시, 빈 시간 빗금)
-  function printHTML(list) {
+  function printHTML(list, forPdf = false) {
     const an = S.D.result ? analysis() : null, oa = occAll(), P = +S.D.periods;
     const page = r => { const g = roomGrid(r, oa, an); return `<section class="page">
       <div class="term">${esc(S.year)}학년도</div>
@@ -983,12 +983,46 @@ thead th{height:13mm;background:#EAF0FA;font-size:19pt;font-weight:800}
 tbody th{font-size:16pt;font-weight:800;background:#fff}
 .c0{width:12%}
 tbody td,tbody th{height:${Math.floor(128 / Math.max(P, 1))}mm}
-td.x{background:linear-gradient(to bottom right,transparent calc(50% - 0.8px),#000 calc(50% - 0.8px),#000 calc(50% + 0.8px),transparent calc(50% + 0.8px))}
+td.x{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cline x1='0' y1='0' x2='100' y2='100' stroke='%23000' stroke-width='1.6' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center/100% 100% no-repeat}
+${forPdf ? 'body{background:#fff}.page{margin:0 0 10px}td.x{background:none}' : ''}
 @media print{body{background:#fff}.bar{display:none}.page{margin:0;box-shadow:none}}
 </style></head><body>
-<div class="bar"><button onclick="print()">인쇄하기</button><span>인쇄 창에서 대상을 <b>PDF로 저장</b>으로 고르면 PDF 파일이 돼요 · 가로 방향, 배경 그래픽 켜기</span></div>
+${forPdf ? '' : `<div class="bar"><button onclick="print()">인쇄하기</button><span>인쇄 창에서 대상을 <b>PDF로 저장</b>으로 고르면 PDF 파일이 돼요 · 가로 방향, 배경 그래픽 켜기</span></div>`}
 ${list.map(page).join('\n')}
 </body></html>`;
+  }
+  // 인쇄용 시간표를 PDF 파일로: 숨긴 창에 그려서 한 장씩 사진으로 찍어 A4 가로 PDF에 붙여요
+  const PDF_LIBS = ['https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js', 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js'];
+  async function printPDF(list) {
+    const name = `${S.year} 교실 시간표 (${list.length}개)`;
+    const f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;left:-12000px;top:0;width:1120px;height:800px;border:0';
+    busy(1); $('#saveState').textContent = 'PDF 만드는 중…';
+    try {
+      await new Promise((ok, no) => { f.onload = ok; f.onerror = no; f.srcdoc = printHTML(list, true); document.body.append(f); });
+      const w = f.contentWindow, doc = f.contentDocument;
+      for (const src of PDF_LIBS) await new Promise((ok, no) => { const s = doc.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('PDF 도구를 불러오지 못했어요 (인터넷 연결 확인)')); doc.head.append(s); });
+      await doc.fonts.ready;
+      const pdf = new w.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const pages = [...doc.querySelectorAll('.page')];
+      for (let i = 0; i < pages.length; i++) {
+        $('#saveState').textContent = `PDF 만드는 중… ${i + 1}/${pages.length}`;
+        const c = await w.html2canvas(pages[i], { scale: 3, backgroundColor: '#ffffff', useCORS: true, logging: false });
+        // 빈 시간 사선은 사진 위에 직접 그려요 (무늬로 두면 칸 끝까지 안 늘어나요)
+        const pr = pages[i].getBoundingClientRect(), k = c.width / pr.width, g = c.getContext('2d');
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.strokeStyle = '#000'; g.lineWidth = 1.6 * k;
+        pages[i].querySelectorAll('td.x').forEach(td => { const r = td.getBoundingClientRect(); g.beginPath(); g.moveTo((r.left - pr.left) * k, (r.top - pr.top) * k); g.lineTo((r.right - pr.left) * k, (r.bottom - pr.top) * k); g.stroke(); });
+        if (i) pdf.addPage();
+        pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 14, 11, 269, 188);
+      }
+      await Xlsx.download(pdf.output('blob'), name + '.pdf');
+      toast('PDF를 받았어요. 열어서 인쇄할 때 "실제 크기"로 고르면 돼요.');
+    } catch (e) {
+      // PDF를 못 만들면 예전처럼 인쇄용 HTML을 받아요
+      await Xlsx.download(new Blob([printHTML(list)], { type: 'text/html' }), name + '.html').catch(() => {});
+      toast(`PDF를 만들지 못해서 인쇄용 파일(HTML)로 받았어요. 열고 인쇄하기 → PDF로 저장을 고르세요. (${e.message || e})`);
+    } finally { f.remove(); busy(-1); $('#saveState').textContent = ''; }
   }
   function altOpt(l, label, o) {
     return `<div class="opt"><span>${label}</span><button class="btn small" data-act="applyAlt" data-id="${l.id}" data-kind="${o.kind}" ${o.room ? `data-room="${o.room}"` : ''} ${o.i !== undefined ? `data-i="${o.i}"` : ''}>적용</button></div>`;
@@ -1062,8 +1096,7 @@ ${list.map(page).join('\n')}
       case 'pickNone': S.pick = new Set(); render(); break;
       case 'printTT': {
         const list = rooms().filter(r => S.pick.has(r.id)).sort((a, b) => printRooms().flatMap(g => g[1]).indexOf(a) - printRooms().flatMap(g => g[1]).indexOf(b));
-        const blob = new Blob([printHTML(list)], { type: 'text/html' });
-        Xlsx.download(blob, `${S.year} 교실 시간표 (${list.length}개).html`).then(() => toast('받은 파일을 열고 인쇄하기를 누르세요. PDF로 저장할 수도 있어요.')).catch(e => toast(e.message));
+        printPDF(list);
         break;
       }
       case 'delRoom': {
