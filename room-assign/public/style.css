@@ -321,3 +321,16 @@ input.flin.wide{width:60px;font-size:15px;padding:5px 8px}
 .pt td.etc{color:var(--muted)}
 .pt td.conf{background:#FFF27A}
 .pt td.x{background:linear-gradient(to bottom right,transparent calc(50% - .6px),#333 calc(50% - .6px),#333 calc(50% + .6px),transparent calc(50% + .6px))}
+
+/* ⑤ 특별실 칸 */
+.sprow{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:16px;align-items:start;padding:12px 0;border-top:1px dashed var(--line)}
+.sprow:first-of-type{border-top:0}
+.splist .tbl{width:100%;margin-bottom:8px}
+.splist tr.click{cursor:pointer}
+.splist tr.click:hover td{background:var(--soft)}
+.pt td.sp{background:#E3EEFB;font-weight:700}
+.pt.pick td{height:30px;font-size:14px}
+.pt.pick td.on{background:#CFE2FA;font-weight:800}
+.pt.pick td.on.conf{background:#FFF27A}
+.pt.pick.auto td{cursor:default}
+@media (max-width:860px){.sprow{grid-template-columns:1fr}}

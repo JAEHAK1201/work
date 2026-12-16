@@ -37,7 +37,17 @@ const Solver = (() => {
   // 학급 교실이 그 시간에 비는가: 그 학년이 선택과목 블록이거나 수업이 없을 때만 (학급 수업·기타 시간엔 사용 불가)
   function homeFree(D, g, s) { const v = D.grades?.[g]?.grid?.[s] || ''; return isBlock(v) || v === '-'; }
   // ⑤ 교실 시간표에 직접 적은 내용(특별실 사용 등) — 그 시간엔 그 교실을 못 씀
-  const noteAt = (D, rid, s) => D.notes?.[rid]?.[s] || '';
+  // ⑤ 특별실 수업: 분반이 2·3학년 블록 글자면 그 블록 시간, 아니면 직접 고른 시간
+  function spSlots(D, e) {
+    const ban = String(e.ban || '').trim();
+    if (GRADES.includes(String(e.grade)) && ban && /^[A-Za-z][A-Za-z\s,·]*$/.test(ban)) {
+      const bs = blockSlots(D), bl = [...new Set(ban.toUpperCase().match(/[A-Z]/g))];
+      return [...new Set(bl.flatMap(b => bs[e.grade][b] || []))];
+    }
+    return e.slots || [];
+  }
+  const spAt = (D, rid, s) => (D.special || []).filter(e => e.room === rid && spSlots(D, e).includes(s));
+  const noteAt = (D, rid, s) => D.notes?.[rid]?.[s] || spAt(D, rid, s).map(e => e.subject || '특별실 수업').join(', ');
 
   function prep(D) {
     const bs = blockSlots(D);
@@ -277,5 +287,5 @@ const Solver = (() => {
     });
   }
 
-  return { DAYS, BLOCKS, GRADES, FLOORS, isBlock, slotList, blockSlots, homerooms, homeFree, noteAt, solve, analyze, capacity };
+  return { DAYS, BLOCKS, GRADES, FLOORS, isBlock, slotList, blockSlots, homerooms, homeFree, noteAt, spSlots, spAt, solve, analyze, capacity };
 })();
