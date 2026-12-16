@@ -56,6 +56,7 @@ cd public && python3 -m http.server 8000
 
 비밀번호를 바꾸려면 Code.gs의 PASSWORD를 고치고 **배포 → 배포 관리 → ✏️ → 버전: 새 버전 → 배포**를 눌러요(주소는 그대로).
 
-## GitHub Pages에 올리기
-`public` 폴더 안의 파일을 공개 저장소(예: `room-assign`)의 맨 위에 올리고,
-그 저장소 **Settings → Pages → Branch: main / (root) → Save**. 잠시 뒤 `https://아이디.github.io/room-assign/` 에서 열려요.
+## GitHub Pages
+주소: **https://jaehak1201.github.io/work/**
+`work` 저장소의 `.github/workflows/pages.yml`이 main에 `room-assign/public`이 바뀌어 올라갈 때마다 자동으로 배포해요(Actions 탭에서 진행 상황 확인).
+저장소가 공개라서 `Code.gs`의 비밀번호는 시트의 Apps Script에만 적고, 저장소에는 올리지 마세요.
