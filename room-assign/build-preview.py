@@ -7,7 +7,7 @@ shim = """(function(){try{window.localStorage.setItem('_t','1');window.localStor
 window.FIREBASE_CONFIG = null;"""
 html = html.replace('<link rel="stylesheet" href="style.css">', '<style>\n' + (P / 'style.css').read_text() + '\n</style>')
 html = html.replace('<script src="fb-config.js"></script>', '<script>\n' + shim + '\n</script>')
-for f in ['solver.js', 'parse.js', 'store.js', 'app.js']:
+for f in ['solver.js', 'parse.js', 'xlsx.js', 'store.js', 'app.js']:
     html = html.replace(f'<script src="{f}"></script>', '<script>\n' + (P / f).read_text() + '\n</script>')
 assert 'src="' not in re.sub(r'<script>.*?</script>', '', html, flags=re.S)
 out = P.parent / 'preview.html'

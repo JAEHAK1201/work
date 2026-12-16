@@ -109,7 +109,6 @@
     loadUndo();
     $('#undoBtn').onclick = undo;
     $('#modeTag').hidden = S.api.mode !== 'mock';
-    $('#sampleBtn').hidden = S.api.mode !== 'mock';
     S.api.onUser(u => u ? enter(u) : showLogin(''));
   }
   function showLogin(msg) {
@@ -148,9 +147,27 @@
   function normalize(d) {
     const D = Object.assign(DEF(), d || {});
     GRADES.forEach(g => D.grades[g] = Object.assign({ classes: 7, floor: '', grid: {} }, D.grades[g]));
-    D.rooms ||= []; D.lessons ||= [];
+    D.rooms ||= []; D.lessons = (D.lessons || []).filter(l => l.prefRoom);
     delete D.updatedAt; delete D.by;
     return D;
+  }
+  // 예전 '예시 자료 넣기'로 들어간 내용만 골라 지우기 (직접 넣은 것은 그대로)
+  const SAMPLE_T = new Set('김하늘 이도윤 박서연 최유나 정민준 강지우 조하은 윤서준 장예린 임도현 한지민 서지안 신유진 권태오 황보람 안소율 송민재 전하린 홍준서 유다인 문가온 백시우 남도하 오채원 배윤호 구아린 노지호 류하준 진서아'.split(' '));
+  const SAMPLE_R = new Set('301 302 303 304 401 402 403 501 502 503 504 화학실 컴퓨터실'.split(' '));
+  function dropSample() {
+    const D = S.D;
+    if (D.lessons.filter(l => SAMPLE_T.has(l.teacher)).length < 20) return false;
+    remember('예시 자료 지우기');
+    D.lessons = D.lessons.filter(l => !SAMPLE_T.has(l.teacher));
+    D.rooms = D.rooms.filter(r => !SAMPLE_R.has(r.name) || D.lessons.some(l => l.prefRoom === r.id));
+    const g3 = D.grades['3'];
+    if (g3.grid['월1'] === 'A' && g3.grid['목6'] === 'E' && g3.grid['금4'] === 'D') {   // 예시 3학년 시간표 그대로면 비우기
+      g3.grid = DEF().grades['3'].grid;
+      if (g3.floor === '3') g3.floor = '';
+      if (D.grades['2'].floor === '4') D.grades['2'].floor = '';
+    }
+    D.result = null;
+    return true;
   }
   async function loadTerm() {
     $('#view').innerHTML = '<div class="center"><div class="spin"></div>불러오는 중…</div>';
@@ -158,6 +175,7 @@
     try {
       const d = await S.api.getTerm(S.year, S.term);
       S.D = normalize(d); S.fresh = !d; S.an = null;
+      if (dropSample()) { changed(false); toast('예전에 넣은 예시 자료를 지웠어요. 필요하면 ↶ 되돌리기를 누르세요.'); }
       $('#saveState').textContent = '';
       render();
     } catch (e) { $('#view').innerHTML = `<div class="msg err">불러오지 못했어요: ${esc(e.message)}</div>`; }
@@ -253,7 +271,7 @@
     m.innerHTML = `<div class="ctxh">${g}학년 ${s.slice(0, 1)}요일 ${s.slice(1)}교시</div>
       <button data-ctx="">학급 수업 <span class="hint">(빈칸으로)</span></button>
       <button data-ctx="-"><i class="mini none"></i>수업 없음 <span class="hint">(사선)</span></button>
-      <div class="ctxetc"><input id="ctxEtc" value="${esc(cur && !isB(cur) && cur !== '-' ? cur : S.etc)}" placeholder="기타 내용 (예: 자치 동아)"><button data-ctx="#" class="btn small">기타로</button></div>`;
+      <div class="ctxetc"><input id="ctxEtc" value="${esc(cur && !isB(cur) && cur !== '-' ? cur : S.etc)}" placeholder="기타 내용"><button data-ctx="#" class="btn small">기타로</button></div>`;
     document.body.appendChild(m);
     const w = m.offsetWidth, h = m.offsetHeight;
     m.style.left = Math.min(e.clientX, innerWidth - w - 8) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - h - 8) + 'px';
@@ -278,7 +296,7 @@
       <div class="floors">${regFloors().map(f => `
         <div class="floor"><h3>${f ? f + '층' : '층 모름'} <span class="cnt">${reg(f).length}개</span></h3>
           <div class="chips">${reg(f).map(roomChip).join('') || '<span class="empty">아직 없어요</span>'}</div>
-          ${f ? `<div class="addline"><input class="inp" data-addroom="${f}" placeholder="예: 교과교실1, 교과교실2"><button class="btn small" data-act="addRoom" data-floor="${f}">추가</button></div>`
+          ${f ? `<div class="addline"><input class="inp" data-addroom="${f}" placeholder="교실 이름 (쉼표로 여러 개)"><button class="btn small" data-act="addRoom" data-floor="${f}">추가</button></div>`
             : '<p class="hint" style="margin:0">신청표에서 가져온 교실이에요. 이름을 눌러 층을 정해 주세요.</p>'}
         </div>`).join('')}</div>
       <p class="hint">쉼표로 여러 개를 한 번에 넣을 수 있어요. 교실 이름을 누르면 이름 · 층을 바꿀 수 있어요.</p>
@@ -287,7 +305,7 @@
       <h2>특별실 <small>과학실 · 컴퓨터실 · 영어전용교실 등</small></h2>
       <div class="chips">${sp.map(roomChip).join('') || '<span class="empty">아직 없어요</span>'}</div>
       <div class="row">
-        <input class="inp" id="spName" placeholder="예: 영어전용교실, 수렴당" style="width:240px">
+        <input class="inp" id="spName" placeholder="특별실 이름 (쉼표로 여러 개)" style="width:240px">
         <select id="spFloor">${SPECIAL_FLOORS.map(f => `<option value="${f}">${f ? f + '층' : '층 모름'}</option>`).join('')}</select>
         <button class="btn small" data-act="addSpecial">추가</button>
       </div>
@@ -344,14 +362,40 @@
   // 수업은 블록 하나씩 저장하고, 신청표의 칸 하나(cell)로 묶어서 보여 줌
   const allRooms = () => [...rooms(), ...homes()];
   const anyRoom = id => allRooms().find(r => r.id === id);
-  function roomOptions(sel) {
-    const opt = r => `<option value="${r.id}" ${r.id === sel ? 'selected' : ''}>${esc(r.name)}</option>`;
+  // 신청받을 교실 순서: 층별 교과교실 → 특별실 → 학급 교실
+  function formRooms() {
     const reg = f => rooms().filter(r => !r.special && (f ? r.floor === f : !FLOORS.includes(r.floor))).sort((a, b) => byName(a.name, b.name));
-    const sp = rooms().filter(r => r.special).sort((a, b) => byName(a.name, b.name));
-    const gone = sel && !anyRoom(sel) ? `<option value="${esc(sel)}" selected>(지운 교실)</option>` : '';
-    return `<option value="">없음</option>${gone}` + regFloors().map(f => reg(f).length ? `<optgroup label="${f ? f + '층' : '층 모름'}">${reg(f).map(opt).join('')}</optgroup>` : '').join('')
-      + (sp.length ? `<optgroup label="특별실">${sp.map(opt).join('')}</optgroup>` : '')
-      + GRADES.map(g => { const hs = homes().filter(h => h.home === g); return hs.length ? `<optgroup label="${g}학년 학급 교실">${hs.map(opt).join('')}</optgroup>` : ''; }).join('');
+    return [...regFloors().flatMap(f => reg(f).map(r => ({ name: r.name, sub: floorName(r.floor) }))),
+      ...rooms().filter(r => r.special).sort((a, b) => byName(a.name, b.name)).map(r => ({ name: r.name, sub: '특별실' })),
+      ...homes().map(h => ({ name: h.name, sub: `${h.home}학년 학급 교실` }))];
+  }
+  // 신청 양식(엑셀) 내려받기: 신청 · 적는 방법 · 교실 목록
+  function downloadForm() {
+    const list = formRooms(), N = 300, bs = bslots();
+    const H = ['교실', '선생님', '학년', '과목', '블록'].map(v => ({ v, s: 1 }));
+    const blank = () => Array.from({ length: 5 }, () => ({ v: '', s: 5 }));
+    const blockLines = GRADES.map(g => { const u = usedB(g); return [`${g}학년`, u.length ? u.map(b => `${b}: ${bs[g][b].join(' ')}`).join('   ') : '(시간표에 블록이 아직 없어요)']; });
+    const guide = [
+      [{ v: `${S.year}학년도 선택과목 교실 신청 — 적는 방법`, s: 2 }],
+      [],
+      [{ v: '1', s: 1 }, { v: "'신청' 시트에 신청 하나를 한 줄에 적어 주세요.", s: 3 }],
+      [{ v: '2', s: 1 }, { v: "교실: 칸을 누르면 나오는 목록에서 고르세요. ('교실 목록' 시트 참고)", s: 3 }],
+      [{ v: '3', s: 1 }, { v: '선생님: 함께 하시면 쉼표로 이어 적어요.', s: 3 }],
+      [{ v: '4', s: 1 }, { v: '학년: 2 또는 3', s: 3 }],
+      [{ v: '5', s: 1 }, { v: '블록: 알파벳으로 적어요. 여러 블록이면 띄어 적어요. 같은 수업을 두 학년이 하면 알파벳 뒤에 학년 숫자를 붙여요.', s: 3 }],
+      [{ v: '6', s: 1 }, { v: '신청한 교실이 안 되면 같은 층 교실을 먼저 찾아 드려요.', s: 3 }],
+      [],
+      [{ v: '블록 시간', s: 1 }, { v: '', s: 1 }],
+      ...blockLines.map(([x, y]) => [{ v: x, s: 3 }, { v: y, s: 3 }]),
+    ];
+    const sheets = [
+      { name: '신청', rows: [H, ...Array.from({ length: N }, blank)], cols: [18, 18, 8, 22, 14], freeze: 1,
+        valid: [...(list.length ? [{ sqref: `A2:A${N + 1}`, formula: `'교실 목록'!$A$2:$A$${list.length + 1}` }] : []), { sqref: `C2:C${N + 1}`, list: GRADES }] },
+      { name: '적는 방법', rows: guide, cols: [12, 90] },
+      { name: '교실 목록', rows: [[{ v: '교실', s: 1 }, { v: '구분', s: 1 }], ...list.map(r => [r.name, r.sub])], cols: [20, 18], freeze: 1 },
+    ];
+    Xlsx.download(Xlsx.build(sheets), `${S.year} 교실 신청 양식.xlsx`);
+    toast(list.length ? '신청 양식을 내려받았어요.' : '신청 양식을 내려받았어요. ② 교실을 먼저 넣으면 교실 목록이 양식에 들어가요.');
   }
   const usedB = g => BLOCKS.filter(b => bslots()[g][b].length);
   const gkey = l => l.cell || `${l.prefRoom}|${l.teacher}|${l.grade}|${l.subject}`;
@@ -374,7 +418,7 @@
     return `<section class="card">
       <h2><b>3</b> 교실 신청 <small>지금 쓰는 신청 양식 그대로: 교실마다 신청자를 적어요</small></h2>
       <div class="row between"><p class="hint" style="margin:0">＋를 눌러 신청을 넣고, 적힌 칸을 누르면 고쳐요. 신청한 교실이 안 되면 <b>같은 층 교실</b>을 먼저 찾아요.</p>
-        <button class="btn primary" data-act="pasteSheet">엑셀 신청표 붙여 넣기</button></div>
+        <span class="row" style="margin:0"><button class="btn" data-act="formDown">신청 양식 받기 (엑셀)</button><button class="btn primary" data-act="pasteSheet">엑셀 신청표 넣기</button></span></div>
       ${vSheet()}
     </section>`;
   }
@@ -386,8 +430,7 @@
       ...regFloors().flatMap(f => rooms().filter(r => !r.special && (f ? r.floor === f : !FLOORS.includes(r.floor))).sort((a, b) => byName(a.name, b.name)).map(r => ({ id: r.id, name: r.name, sub: floorName(r.floor) }))),
       ...rooms().filter(r => r.special).sort((a, b) => byName(a.name, b.name)).map(r => ({ id: r.id, name: r.name, sub: '특별실' })),
       ...homes().map(h => ({ id: h.id, name: h.name, sub: `학급 · ${floorName(h.floor)}` }))];
-    // 교실 없이 들어온 수업(예전 자료)이나 지운 교실의 신청도 보이게
-    if (gs.some(g => !g.room)) cols.unshift({ id: '', name: '교실 안 정함', sub: '눌러서 교실 정하기' });
+    // 지운 교실의 신청(예전 자료)도 보이게
     [...new Set(gs.map(g => g.room).filter(id => id && !cols.some(c => c.id === id)))].forEach(id => cols.push({ id, name: '(지운 교실)', sub: '' }));
     const byRoom = new Map(cols.map(c => [c.id, gs.filter(g => g.room === c.id)]));
     // 같은 교실에서 시간이 겹치는 신청 (노란 칸)
@@ -418,9 +461,9 @@
   function openCell(roomId, key) {
     const gr = key ? groupsOf().find(g => g.key === key) : null;
     const r = anyRoom(roomId), bs = bslots();
-    const title = roomId ? (r?.name || '(지운 교실)') : '교실 안 정함';
+    const title = r?.name || '(지운 교실)';
     const pick = new Set(gr ? Object.entries(gr.byG).flatMap(([g, bl]) => bl.map(b => g + b)) : []);
-    let room = roomId;
+    const room = roomId;
     const blockRows = () => GRADES.map(g => {
       const list = [...new Set([...usedB(g), ...[...pick].filter(x => x[0] === g).map(x => x.slice(1))])].sort();
       return `<div class="pickrow"><span class="g">${g}학년</span>${list.length ? list.map(b => {
@@ -429,12 +472,11 @@
       }).join('') : '<span class="hint" style="margin:0">① 시간표에 블록이 없어요</span>'}</div>`;
     }).join('');
     modal(`<h3>${esc(title)} · ${gr ? '신청 고치기' : '신청 넣기'}</h3>
-      <label class="fld">한 줄로 적기 <span class="hint" style="margin:0;font-weight:500">지금 양식처럼 적으면 아래 칸이 채워져요</span>
-        <input class="inp" id="ceQuick" placeholder="예: 이주혜 3학년 물리학2 B"></label>
+      <label class="fld">한 줄로 적기 <span class="hint" style="margin:0;font-weight:500">이름 · 학년 · 과목 · 블록 순서로 적으면 아래 칸이 채워져요</span>
+        <input class="inp" id="ceQuick" placeholder="이름 학년 과목 블록"></label>
       <div class="cegrid">
         <label class="fld">선생님 <input class="inp" id="ceT" value="${esc(gr?.teacher.split('·').join(', ') || '')}" placeholder="여러 분이면 쉼표로"></label>
         <label class="fld">과목 <input class="inp" id="ceS" value="${esc(gr?.subject || '')}" placeholder="선택"></label>
-        ${!roomId || !r ? `<label class="fld">교실 <select id="ceRoom">${roomOptions(roomId).replace('<option value="">없음</option>', '<option value="">고르세요</option>')}</select></label>` : ''}
       </div>
       <div class="fld" style="margin-top:10px">블록 <span class="hint" style="margin:0;font-weight:500">눌러서 고르기 · 여러 개 가능</span></div>
       <div id="cePick">${blockRows()}</div>
@@ -451,7 +493,6 @@
     };
     info();
     $('#cePick').onclick = e => { const b = e.target.closest('[data-pk]'); if (!b) return; const k = b.dataset.pk; pick.has(k) ? pick.delete(k) : pick.add(k); $('#cePick').innerHTML = blockRows(); info(); };
-    if ($('#ceRoom')) $('#ceRoom').onchange = e => { room = e.target.value; info(); };
     $('#ceQuick').oninput = () => {
       const p = Parse.cell($('#ceQuick').value, r?.home || S.lastGrade || '2'); if (!p) return;
       if (p.teachers.length) $('#ceT').value = p.teachers.join(', ');
@@ -465,7 +506,6 @@
     if (gr) $('#ceDel').onclick = () => { remember(`${gr.teacher} 신청 지우기`); S.D.lessons = S.D.lessons.filter(l => gkey(l) !== key); closeModal(); changed(); };
     $('#ceSave').onclick = () => {
       if (!pick.size) { toast('블록을 골라 주세요.'); return; }
-      if (!room) { toast('교실을 골라 주세요.'); return; }
       const teacher = $('#ceT').value.split(/[,，·]+/).map(s => s.trim()).filter(Boolean).join('·') || '(이름 없음)';
       const cell = gr?.ls[0].cell || newId();
       const made = [...pick].sort().map(x => ({ id: newId(), cell, teacher, grade: x[0], block: x.slice(1), subject: $('#ceS').value.trim(), prefRoom: room }));
@@ -478,14 +518,38 @@
   }
   // 엑셀 신청표 붙여 넣기 → 확인 → 넣기
   function openPaste() {
-    modal(`<h3>엑셀 신청표 붙여 넣기</h3>
-      <p class="hint">엑셀에서 <b>교실 이름 줄부터 신청자 줄까지</b> 표를 통째로 복사해 붙여 넣으세요. 맨 위 제목 줄(예: 2026 교과교실 신청 (2학년 2학기))이 있어도 괜찮아요.</p>
+    modal(`<h3>엑셀 신청표 넣기</h3>
+      <div class="row"><label class="btn primary">엑셀 파일 고르기<input type="file" id="psFile" accept=".xlsx" hidden></label>
+        <button class="btn small ghost" data-act="formDown">신청 양식 받기</button></div>
+      <p class="hint">받은 양식을 채운 파일을 고르거나, 엑셀에서 표를 통째로 복사해 아래에 붙여 넣으세요. 예전처럼 <b>교실 이름 줄 + 신청자 줄</b>로 된 표도 읽어요.</p>
       <textarea id="psText" rows="8" placeholder="(엑셀에서 복사한 표)"></textarea>
       <div class="row"><span class="hint" style="margin:0">학년이 안 적힌 칸은</span><select id="psGrade"><option value="">제목에서 찾기</option>${GRADES.map(g => `<option value="${g}">${g}학년</option>`).join('')}</select>
         <label class="check" style="margin:0"><input type="checkbox" id="psReplace"> 지금 있는 신청을 모두 지우고 넣기</label></div>
       <div class="row end"><button class="btn primary" id="psRead">읽기</button></div>`, true);
     $('#psText').focus();
+    const readList = rows => {
+      const def = $('#psGrade').value || '2';
+      const li = Parse.list(rows);
+      if (!li) return false;
+      if (!li.length) { toast('양식에 적힌 신청이 없어요.'); return true; }
+      const items = [];
+      li.forEach((x, ci) => x.parts.forEach((pt, pi) => items.push({ ci, col: x.room || '(교실 없음)', lab: `${x.row}번째 줄`, raw: x.raw, teacher: x.teachers.join(', '), grade: pt.grade || def, blocks: pt.blocks.join(' '), subject: x.subject, warn: pi === 0 ? x.warn : [] })));
+      reviewPaste({ columns: [...new Set(items.map(i => i.col))] }, def, $('#psReplace').checked, items);
+      return true;
+    };
+    $('#psFile').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        const rows = await Xlsx.readRows(await f.arrayBuffer());
+        if (!readList(rows)) {
+          $('#psText').value = rows.map(r => r.map(x => /[\t\n"]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x).join('\t')).join('\n');
+          $('#psRead').click();
+        }
+      } catch (err) { toast('파일을 읽지 못했어요: ' + err.message); }
+      e.target.value = '';
+    };
     $('#psRead').onclick = () => {
+      if (readList(Parse.tsv($('#psText').value))) return;
       const sh = Parse.sheet($('#psText').value);
       if (!sh.cells.length) { toast('신청 칸을 찾지 못했어요. 교실 이름 줄이 들어갔는지 확인해 주세요.'); return; }
       const def = $('#psGrade').value || sh.defGrade || '2';
@@ -498,15 +562,15 @@
     const m = /^([23])-(\d+)$/.exec(n); if (m) return `home-${m[1]}-${+m[2]}`;
     return '';
   }
-  function reviewPaste(sh, def, replace) {
+  function reviewPaste(sh, def, replace, pre) {
     const bs = bslots();
-    const items = [];
-    sh.cells.forEach((c, ci) => {
+    const items = pre || [];
+    if (!pre) sh.cells.forEach((c, ci) => {
       const p = Parse.cell(c.raw, def); if (!p) return;
       p.parts.forEach((pt, pi) => items.push({ ci, col: c.col, order: c.order, raw: c.raw, teacher: p.teachers.join(', '), grade: pt.grade || def, blocks: pt.blocks.join(' '), subject: p.subject, warn: pi === 0 ? p.warn : [] }));
     });
     const mapOpts = (name) => {
-      const m = matchRoom(name);
+      const m = name === '(교실 없음)' ? 'skip' : matchRoom(name);
       const o = (v, n) => `<option value="${v}" ${v === (m || 'new|') ? 'selected' : ''}>${n}</option>`;
       return o('new|3', '새 교과교실 · 3층') + o('new|4', '새 교과교실 · 4층') + o('new|5', '새 교과교실 · 5층') + o('new|', '새 교과교실 · 층 모름') + o('newsp|', '새 특별실')
         + (rooms().length ? `<optgroup label="있는 교실">${rooms().map(r => o(r.id, r.name)).join('')}</optgroup>` : '')
@@ -514,7 +578,7 @@
         + o('skip', '빼기');
     };
     modal(`<h3>읽은 내용 확인 <small class="muted" style="font-size:14px;font-weight:500">${items.length}건</small></h3>
-      <p class="hint">틀린 곳은 바로 고치세요. 블록은 알파벳을 띄어 적어요(예: A B D). ⚠ 표시는 꼭 확인해 주세요.</p>
+      <p class="hint">틀린 곳은 바로 고치세요. 블록은 알파벳을 띄어 적어요. ⚠ 표시는 꼭 확인해 주세요.</p>
       <h4 style="margin:10px 0 4px">교실 이름 맞추기</h4>
       <div class="maps">${sh.columns.filter(n => items.some(i => i.col === n)).map(n => `<label class="mapi"><b>${esc(n)}</b><select data-map="${esc(n)}">${mapOpts(n)}</select></label>`).join('')}</div>
       <h4 style="margin:14px 0 4px">신청</h4>
@@ -522,7 +586,7 @@
       ${items.map((it, i) => {
         const miss = it.blocks.split(' ').filter(b => b && !(bs[it.grade]?.[b] || []).length);
         const w = [...it.warn, ...(miss.length ? [`시간표에 없는 블록 ${miss.join(' ')}`] : [])];
-        return `<tr data-i="${i}" class="${w.length ? 'warnrow' : ''}"><td><input type="checkbox" data-r="on" ${it.blocks ? 'checked' : ''}></td><td>${esc(it.col)}<br><span class="slots">신청자${it.order}</span></td>
+        return `<tr data-i="${i}" class="${w.length ? 'warnrow' : ''}"><td><input type="checkbox" data-r="on" ${it.blocks ? 'checked' : ''}></td><td>${esc(it.col)}<br><span class="slots">${it.lab || '신청자' + it.order}</span></td>
           <td class="l raw">${esc(it.raw)}</td>
           <td><input class="nm" data-r="teacher" value="${esc(it.teacher)}"></td>
           <td><select data-r="grade">${GRADES.map(g => `<option ${g === it.grade ? 'selected' : ''}>${g}</option>`).join('')}</select></td>
@@ -751,11 +815,12 @@
       case 'editRoom': openRoom(id); break;
       case 'editCell': openCell(t.dataset.room || '', t.dataset.key || ''); break;
       case 'pasteSheet': openPaste(); break;
+      case 'formDown': downloadForm(); break;
       case 'delRoom': {
         const r = roomById(id), used = S.D.lessons.filter(l => l.prefRoom === id);
-        if (!await ask(`${r.name} 교실을 지울까요?${used.length ? `\n이 교실 신청 ${used.length}개는 '교실 안 정함'으로 옮겨져요.` : ''}`, { ok: '지우기', danger: true })) break;
+        if (!await ask(`${r.name} 교실을 지울까요?${used.length ? `\n이 교실 신청 ${used.length}개도 같이 지워져요. (↶ 되돌리기로 살릴 수 있어요)` : ''}`, { ok: '지우기', danger: true })) break;
         remember(`${r.name} 지우기`);
-        S.D.rooms = rooms().filter(x => x.id !== id); used.forEach(l => l.prefRoom = '');
+        S.D.rooms = rooms().filter(x => x.id !== id); S.D.lessons = S.D.lessons.filter(l => l.prefRoom !== id);
         closeModal();
         changed(); break;
       }
@@ -843,7 +908,7 @@
         if ($('#cpRooms').checked) { D.rooms = src.rooms; D.useSpecial = src.useSpecial; }
         if ($('#cpLessons').checked) {
           const nameOf = new Map(src.rooms.map(r => [r.id, r.name]));
-          D.lessons = src.lessons.map(l => { const nm = nameOf.get(l.prefRoom); const r = nm && D.rooms.find(x => x.name === nm); return { ...l, id: newId(), prefRoom: r ? r.id : '' }; });
+          D.lessons = src.lessons.map(l => { const nm = nameOf.get(l.prefRoom); const r = nm && D.rooms.find(x => x.name === nm); return r ? { ...l, id: newId(), prefRoom: r.id } : null; }).filter(Boolean);
         }
         D.result = null; closeModal(); changed(); toast(`${y}학년도 자료를 가져왔어요.`);
       };
@@ -859,41 +924,5 @@
       try { await S.api.setAccess(emails); closeModal(); toast('저장했어요.'); } catch (e) { toast('저장하지 못했어요: ' + e.message); }
     };
   };
-  $('#sampleBtn').onclick = async () => {
-    if (!S.fresh && !await ask('지금 입력한 자료를 예시 자료로 바꿀까요?\n지금 자료는 위의 ↶ 되돌리기로 다시 살릴 수 있어요.', { ok: '예시로 바꾸기', danger: true })) return;
-    if (!S.fresh) remember('예시 자료 넣기');
-    S.D = normalize(sample()); changed(); S.view = 'result'; render(); toast('예시 자료를 넣었어요. 배치 시작을 눌러 보세요.');
-  };
-  function sample() {
-    const D = DEF();
-    D.grades['2'].floor = '4'; D.grades['3'].floor = '3';
-    D.grades['3'].grid = { 월1: 'A', 월3: 'B', 월5: 'E', 화2: 'C', 화3: 'D', 화6: 'E', 수1: 'D', 수4: 'A', 수5: 'F', 수7: '-', 목2: 'B', 목4: 'F', 목5: 'C', 목6: 'E', 금1: 'C', 금3: 'F', 금4: 'D', 월7: '-', 금7: '-', 월6: '자치 동아' };
-    const R = (name, floor, special) => { const r = { id: newId(), name, floor, special: !!special }; D.rooms.push(r); return r; };
-    ['301', '302', '303', '304'].forEach(n => R(n, '3')); ['401', '402', '403'].forEach(n => R(n, '4')); ['501', '502', '503', '504'].forEach(n => R(n, '5'));
-    R('화학실', '2', true); R('컴퓨터실', '5', true);
-    const rid = n => D.rooms.find(r => r.name === n)?.id || '';
-    const T = [
-      ['김하늘', '2', 'A', '물리학Ⅰ', '301', ''], ['이도윤', '2', 'A', '경제', '', '4'], ['박서연', '2', 'A', '윤리와 사상', '402', ''], ['최유나', '2', 'A', '일본어Ⅰ', '', ''], ['정민준', '2', 'A', '정보', '컴퓨터실', ''],
-      ['강지우', '2', 'B', '화학Ⅰ', '화학실', ''], ['조하은', '2', 'B', '한국지리', '401', ''], ['윤서준', '2', 'B', '심리학', '', '5'], ['장예린', '2', 'B', '기하', '303', ''], ['임도현', '2', 'B', '세계사', '', ''],
-      ['한지민', '2', 'C', '생명과학Ⅰ', '302', ''], ['서지안', '2', 'C', '정치와 법', '', '4'], ['신유진', '2', 'C', '중국어Ⅰ', '501', ''], ['김하늘', '2', 'C', '물리학Ⅰ', '301', ''], ['권태오', '2', 'C', '미적분', '', ''], ['황보람', '2', 'C', '사회문화', '402', ''],
-      ['안소율', '2', 'D', '지구과학Ⅰ', '304', ''], ['송민재', '2', 'D', '경제', '', '4'], ['전하린', '2', 'D', '음악 연주', '', ''], ['홍준서', '2', 'D', '확률과 통계', '502', ''],
-      ['유다인', '2', 'E', '고전 읽기', '', '3'], ['이도윤', '2', 'E', '경제', '403', ''], ['조하은', '2', 'E', '여행지리', '401', ''], ['박서연', '2', 'E', '윤리와 사상', '402', ''], ['정민준', '2', 'E', '정보', '컴퓨터실', ''],
-      ['강지우', '2', 'F', '화학Ⅰ', '화학실', ''], ['장예린', '2', 'F', '기하', '303', ''], ['신유진', '2', 'F', '중국어Ⅰ', '501', ''], ['권태오', '2', 'F', '미적분', '', '5'],
-      ['문가온', '3', 'A', '물리학Ⅱ', '301', ''], ['백시우', '3', 'A', '언어와 매체', '', '3'], ['남도하', '3', 'A', '생활과 윤리', '', ''], ['오채원', '3', 'A', '세계지리', '', '4'],
-      ['배윤호', '3', 'B', '화법과 작문', '302', ''], ['구아린', '3', 'B', '화학Ⅱ', '화학실', ''], ['문가온', '3', 'B', '물리학Ⅱ', '301', ''], ['노지호', '3', 'B', '경제 수학', '', ''],
-      ['류하준', '3', 'C', '생명과학Ⅱ', '302', ''], ['백시우', '3', 'C', '언어와 매체', '301', ''], ['남도하', '3', 'C', '생활과 윤리', '', '3'], ['진서아', '3', 'C', '사회문제 탐구', '', '4'], ['오채원', '3', 'C', '세계지리', '402', ''], ['노지호', '3', 'C', '경제 수학', '', '5'],
-      ['배윤호', '3', 'D', '화법과 작문', '', '3'], ['구아린', '3', 'D', '화학Ⅱ', '화학실', ''], ['류하준', '3', 'D', '생명과학Ⅱ', '', ''],
-      ['진서아', '3', 'E', '사회문제 탐구', '', ''], ['문가온', '3', 'E', '물리학Ⅱ', '301', ''], ['노지호', '3', 'E', '경제 수학', '', ''],
-      ['백시우', '3', 'F', '심화 국어', '', '3'], ['류하준', '3', 'F', '생명과학Ⅱ', '302', ''], ['오채원', '3', 'F', '여행지리', '', ''], ['남도하', '3', 'F', '윤리 탐구', '303', ''], ['배윤호', '3', 'F', '독서', '', ''], ['구아린', '3', 'F', '화학Ⅱ', '', '2'],
-    ];
-    let k = 0;
-    const reg = D.rooms.filter(r => !r.special);
-    D.lessons = T.map(([teacher, grade, block, subject, room, floor]) => {
-      const pick = rid(room) || (reg.filter(r => !floor || r.floor === floor)[k++ % (floor ? 3 : reg.length)] || reg[0]).id;
-      return { id: newId(), teacher, grade, block, subject, prefRoom: pick };
-    });
-    return D;
-  }
-
   boot().catch(e => { $('#loading').innerHTML = `<div class="msg err">시작하지 못했어요: ${esc(e.message)}</div>`; console.error(e); });
 })();

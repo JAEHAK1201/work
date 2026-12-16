@@ -90,5 +90,31 @@ const Parse = (() => {
     return { columns: columns.map(c => c.name), cells, defGrade };
   }
 
-  return { tsv, cell, sheet };
+  // 내려받은 양식(한 줄에 신청 하나): 교실 | 선생님 | 학년 | 과목 | 블록
+  function list(rows) {
+    rows = rows.map(r => r.map(x => (x || '').trim()));
+    const hi = rows.findIndex(r => r.some(x => /교실/.test(x)) && r.some(x => /선생님|신청자|이름/.test(x)) && r.some(x => /블록/.test(x)));
+    if (hi < 0) return null;
+    const h = rows[hi], at = re => h.findIndex(x => re.test(x));
+    const C = { room: at(/교실/), teacher: at(/선생님|신청자|이름/), grade: at(/학년/), subject: at(/과목/), block: at(/블록/) };
+    const items = [];
+    rows.slice(hi + 1).forEach((r, k) => {
+      const v = key => C[key] >= 0 ? (r[C[key]] || '') : '';
+      const room = v('room'), tRaw = v('teacher'), bRaw = v('block').toUpperCase();
+      if (!tRaw && !bRaw) return;
+      const g = (v('grade').match(/[23]/) || [''])[0];
+      const by = {};
+      (bRaw.match(/[A-Z]\s*[23]?/g) || []).forEach(t => { const b = t[0], gg = (t.match(/[23]/) || [g])[0]; (by[gg] ||= []).includes(b) || by[gg].push(b); });
+      const parts = Object.entries(by).map(([grade, blocks]) => ({ grade, blocks }));
+      const warn = [];
+      if (!room) warn.push('교실이 비었어요 — 위에서 교실을 골라 주세요');
+      if (!tRaw) warn.push('선생님이 비었어요');
+      if (!parts.length) warn.push('블록이 비었어요');
+      if (parts.some(p => !p.grade)) warn.push('학년이 비었어요');
+      items.push({ row: hi + k + 2, room, teachers: tRaw.split(/[,，·/\s]+/).filter(Boolean), subject: v('subject'), parts: parts.length ? parts : [{ grade: g, blocks: [] }], warn, raw: r.filter(Boolean).join(' / ') });
+    });
+    return items;
+  }
+
+  return { tsv, cell, sheet, list };
 })();
