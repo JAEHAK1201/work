@@ -36,6 +36,8 @@ const Solver = (() => {
   }
   // 학급 교실이 그 시간에 비는가: 그 학년이 선택과목 블록이거나 수업이 없을 때만 (학급 수업·기타 시간엔 사용 불가)
   function homeFree(D, g, s) { const v = D.grades?.[g]?.grid?.[s] || ''; return isBlock(v) || v === '-'; }
+  // ⑤ 교실 시간표에 직접 적은 내용(특별실 사용 등) — 그 시간엔 그 교실을 못 씀
+  const noteAt = (D, rid, s) => D.notes?.[rid]?.[s] || '';
 
   function prep(D) {
     const bs = blockSlots(D);
@@ -71,7 +73,7 @@ const Solver = (() => {
     const rIdx = new Map(rooms.map((r, i) => [r.id, i]));
     const occ = new Int32Array(Math.max(1, R * S)).fill(-1);   // -1 비어 있음, -2 고정 수업, 0~ 수업 번호
     const out = {};
-    rooms.forEach((r, ri) => { if (r.home) order.forEach((si, s) => { if (!homeFree(D, r.home, s)) occ[ri * S + si] = -2; }); });
+    rooms.forEach((r, ri) => order.forEach((si, s) => { if ((r.home && !homeFree(D, r.home, s)) || noteAt(D, r.id, s)) occ[ri * S + si] = -2; }));
     Object.entries(locked).forEach(([id, by]) => {
       out[id] = by || null;
       Object.entries(by || {}).forEach(([s, rid]) => { const ri = rIdx.get(rid); if (ri !== undefined && order.has(s)) occ[ri * S + order.get(s)] = -2; });
@@ -177,13 +179,14 @@ const Solver = (() => {
       });
     });
     const lab = id => { const l = lById.get(id); return l ? `${l.grade}학년 ${l.block} ${l.teacher || ''}`.trim() : '?'; };
-    const isFree = (r, s, self) => { const o = occ.get(r.id)?.get(s); return (!o || o === self) && (!r.home || homeFree(D, r.home, s)); };
+    const isFree = (r, s, self) => { const o = occ.get(r.id)?.get(s); return (!o || o === self) && (!r.home || homeFree(D, r.home, s)) && !noteAt(D, r.id, s); };
     // 이 교실을 이 수업이 쓸 때 걸리는 시간들 [{s, why}]
     function conflictsFor(r, l) {
       return l.slots.map(s => {
         const o = occ.get(r.id)?.get(s);
         if (o && o !== l.id) return { s, why: lab(o) };
         if (r.home && !homeFree(D, r.home, s)) return { s, why: '학급 수업' };
+        const nt = noteAt(D, r.id, s); if (nt) return { s, why: nt === '/' ? '사용 안 함' : `'${nt}'` };
         return null;
       }).filter(Boolean);
     }
@@ -274,5 +277,5 @@ const Solver = (() => {
     });
   }
 
-  return { DAYS, BLOCKS, GRADES, FLOORS, isBlock, slotList, blockSlots, homerooms, homeFree, solve, analyze, capacity };
+  return { DAYS, BLOCKS, GRADES, FLOORS, isBlock, slotList, blockSlots, homerooms, homeFree, noteAt, solve, analyze, capacity };
 })();
