@@ -1,0 +1,39 @@
+# 선택과목 교실 배치 앱을 Firebase Hosting에 올려요.
+# room-assign 폴더가 바뀌어 main에 올라가면 저절로 배포돼요. (Actions 탭에서 손으로 돌릴 수도 있어요)
+# 필요한 것: 저장소 Settings → Secrets → Actions 에 FIREBASE_SERVICE_ACCOUNT (Firebase 서비스 계정 키 JSON 전체)
+name: 교실 배치 앱 배포
+
+on:
+  push:
+    branches: [main]
+    paths: ['room-assign/**', '.github/workflows/deploy-room-assign.yml']
+  workflow_dispatch:
+
+concurrency: { group: deploy-room-assign, cancel-in-progress: false }
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+    defaults:
+      run: { working-directory: room-assign }
+    steps:
+      - uses: actions/checkout@v4
+      - name: 준비 확인
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then echo "::notice::FIREBASE_SERVICE_ACCOUNT 비밀 값이 아직 없어서 배포를 건너뛰어요."; fi
+          if grep -q "여기에-프로젝트-ID" .firebaserc; then echo "::notice::.firebaserc 에 프로젝트 ID가 아직 없어서 배포를 건너뛰어요."; echo "NO_PROJECT=1" >> "$GITHUB_ENV"; fi
+      - uses: actions/setup-node@v4
+        if: env.HAS_KEY == 'true' && env.NO_PROJECT != '1'
+        with: { node-version: 20 }
+      - name: Firebase에 올리기
+        if: env.HAS_KEY == 'true' && env.NO_PROJECT != '1'
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          PROJECT=$(node -p "require('./.firebaserc').projects.default")
+          npx --yes firebase-tools@13 deploy --only hosting,firestore:rules --project "$PROJECT" --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"
