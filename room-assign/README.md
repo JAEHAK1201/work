@@ -34,7 +34,7 @@ Firestore 구조: `access/main {owner, emails}`, `years/{학년도}/terms/기본
 
 ## 미리보기
 `public` 폴더를 아무 웹 서버로 열면 돼요. `fb-config.js`가 비어 있거나 주소 끝에 `?mock`을 붙이면
-이 브라우저에만 저장하는 미리보기 모드로 열리고 열려요.
+이 브라우저에만 저장하는 미리보기 모드로 열려요.
 
 ```bash
 cd public && python3 -m http.server 8000
