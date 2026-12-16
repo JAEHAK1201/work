@@ -1,12 +1,7 @@
-// 저장소: Firebase(Firestore) 또는 미리보기용 가짜 서버(이 브라우저 localStorage)
-// 구조
-//   access/main                     { owner, emails:[] }   — 사용할 수 있는 계정
-//   years/{학년도}                  { updatedAt }
-//   years/{학년도}/terms/{학기}     { periods, grades, rooms, lessons, useSpecial, result, updatedAt, by }
-//                                   — 학기 하나의 자료(시간표 · 교실 · 수업 · 배치 결과)를 문서 하나에 모두 담음
+// 저장소: 구글 시트(Apps Script 웹 앱) 또는 미리보기용 가짜 서버(이 브라우저 localStorage)
+// 학년도마다 자료(시간표 · 교실 · 신청 · 배치 결과 · 특별실)를 통째로 JSON 하나로 저장
 const Store = (() => {
   'use strict';
-  const CFG = window.FIREBASE_CONFIG;
   const forceMock = new URLSearchParams(location.search).has('mock');
   const clone = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o));
 
@@ -33,48 +28,55 @@ const Store = (() => {
     };
   }
 
-  // ───────────── Firebase ─────────────
-  async function fbApi() {
-    const V = '11.0.2', base = `https://www.gstatic.com/firebasejs/${V}/`;
-    const [{ initializeApp }, A, F] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
-    const app = initializeApp(CFG);
-    const auth = A.getAuth(app);
-    let db;
-    try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }
-    catch { db = F.initializeFirestore(app, {}); }
-    const { doc, collection, getDoc, getDocs, setDoc, updateDoc, writeBatch } = F;
-    const me = () => (auth.currentUser?.email || '').toLowerCase();
-    const T = (y, t) => doc(db, 'years', String(y), 'terms', String(t));
+  // ───────────── 구글 시트 (Apps Script 웹 앱) ─────────────
+  // 요청은 모두 POST(text/plain)로 보내요: 브라우저의 사전 확인(preflight) 없이 Apps Script에 바로 닿아요
+  function sheetApi() {
+    const K_URL = 'ra-sheet-url', K_KEY = 'ra-sheet-key';
+    let url = (window.SHEET_URL || '').trim() || localStorage.getItem(K_URL) || '';
+    let key = localStorage.getItem(K_KEY) || '';
+    let cb = () => {};
+    async function call(action, body = {}, k = key, u = url) {
+      if (!u) throw new Error('시트 주소가 없어요');
+      let res;
+      try { res = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...body, action, key: k }), redirect: 'follow' }); }
+      catch { throw new Error('시트에 연결하지 못했어요. 주소와 인터넷 연결을 확인해 주세요'); }
+      let j; try { j = await res.json(); } catch { throw new Error('시트 주소가 맞는지 확인해 주세요 (웹 앱 URL, 액세스: 모든 사용자)'); }
+      if (!j.ok) { const e = new Error(j.error || '시트에서 오류가 났어요'); e.auth = !!j.auth; throw e; }
+      return j;
+    }
+    const user = () => ({ email: '관리자', name: '관리자' });
     return {
-      mode: 'firebase',
-      onUser(cb) { A.onAuthStateChanged(auth, u => cb(u ? { email: u.email.toLowerCase(), name: u.displayName || u.email } : null)); },
-      async signIn() { const p = new A.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); await A.signInWithPopup(auth, p); },
-      async signOut() { await A.signOut(auth); },
-      async getAccess() {
-        const ref = doc(db, 'access', 'main');
-        const s = await getDoc(ref);
-        if (s.exists()) return s.data();
-        // 처음 한 번: 로그인한 사람이 주인이 됨(보안 규칙). 이미 있는데 등록 안 된 계정이면 권한 오류
-        const d = { owner: me(), emails: [] };
-        await setDoc(ref, d);
-        return d;
+      mode: 'sheet',
+      get needUrl() { return !(window.SHEET_URL || '').trim(); },
+      get url() { return url; },
+      onUser(f) {
+        cb = f;
+        if (!url || !key) { setTimeout(() => cb(null), 0); return; }
+        call('ping').then(() => cb(user())).catch(() => cb(null));
       },
-      async setAccess(emails) { await updateDoc(doc(db, 'access', 'main'), { emails }); },
-      async listYears() { return (await getDocs(collection(db, 'years'))).docs.map(d => d.id).sort(); },
-      async listTerms(y) { return (await getDocs(collection(db, 'years', String(y), 'terms'))).docs.map(d => d.id).sort(); },
-      async getTerm(y, t) { const s = await getDoc(T(y, t)); return s.exists() ? s.data() : null; },
-      async setTerm(y, t, d) {
-        const now = Date.now(), b = writeBatch(db);
-        b.set(doc(db, 'years', String(y)), { updatedAt: now }, { merge: true });
-        b.set(T(y, t), { ...clone(d), updatedAt: now, by: me() });
-        await b.commit();
+      async signIn({ url: u, key: k }) {
+        u = (u || url || '').trim(); k = (k || '').trim();
+        if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(u)) throw new Error('Apps Script 웹 앱 URL(https://script.google.com/…/exec)을 넣어 주세요');
+        if (!k) throw new Error('비밀번호를 넣어 주세요');
+        await call('ping', {}, k, u);
+        url = u; key = k;
+        if (!(window.SHEET_URL || '').trim()) localStorage.setItem(K_URL, u);
+        localStorage.setItem(K_KEY, k);
+        cb(user());
       },
+      async signOut() { key = ''; localStorage.removeItem(K_KEY); cb(null); },
+      async getAccess() { return { owner: '관리자', emails: [] }; },
+      async setAccess() {},
+      async listYears() { return (await call('years')).years; },
+      async listTerms(y) { return (await call('get', { year: y })).data ? ['기본'] : []; },
+      async getTerm(y) { return (await call('get', { year: y })).data || null; },
+      async setTerm(y, t, d) { await call('set', { year: y, data: { ...clone(d), updatedAt: Date.now() } }); },
     };
   }
 
   let api = null;
   async function init() {
-    api = (!CFG || !CFG.apiKey || forceMock) ? mockApi() : await fbApi();
+    api = (forceMock || window.FORCE_MOCK) ? mockApi() : sheetApi();
     return api;
   }
   return { init, get api() { return api; } };

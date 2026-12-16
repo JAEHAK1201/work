@@ -115,9 +115,19 @@
   function showLogin(msg) {
     $('#loading').hidden = true; $('#app').hidden = true; $('#login').hidden = false;
     $('#loginMsg').textContent = msg; $('#who').textContent = '';
-    $('#accessBtn').hidden = true; $('#logoutBtn').hidden = !msg;
+    $('#accessBtn').hidden = true; $('#logoutBtn').hidden = true;
+    $('#loginUrlBox').hidden = !S.api.needUrl;
+    if (S.api.needUrl && !$('#loginUrl').value) $('#loginUrl').value = S.api.url || '';
+    ($('#loginUrlBox').hidden || $('#loginUrl').value ? $('#loginPw') : $('#loginUrl')).focus();
   }
-  $('#loginBtn').onclick = () => S.api.signIn().catch(e => $('#loginMsg').textContent = '로그인하지 못했어요: ' + e.message);
+  const doLogin = async () => {
+    const b = $('#loginBtn'); b.disabled = true; $('#loginMsg').textContent = '확인하는 중…';
+    try { await S.api.signIn({ url: $('#loginUrl').value, key: $('#loginPw').value }); $('#loginPw').value = ''; }
+    catch (e) { $('#loginMsg').textContent = e.message; }
+    finally { b.disabled = false; }
+  };
+  $('#loginBtn').onclick = doLogin;
+  ['#loginUrl', '#loginPw'].forEach(q => $(q).onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) doLogin(); });
   $('#logoutBtn').onclick = async () => { await flush(); S.api.signOut(); };
 
   function defaultYT() {
@@ -134,7 +144,7 @@
     S.owner = access.owner === u.email;
     if (!S.owner && !(access.emails || []).includes(u.email)) { showLogin(`${u.email} 계정은 등록되어 있지 않아요. 관리자에게 등록을 부탁하세요.`); return; }
     $('#login').hidden = true; $('#loading').hidden = true; $('#app').hidden = false;
-    $('#who').textContent = u.email; $('#logoutBtn').hidden = S.api.mode === 'mock'; $('#accessBtn').hidden = !S.owner || S.api.mode === 'mock';
+    $('#who').textContent = S.api.mode === 'sheet' ? '구글 시트에 저장' : u.email; $('#logoutBtn').hidden = S.api.mode === 'mock'; $('#accessBtn').hidden = true;
     const [dy] = defaultYT();
     const years = [...new Set([...(await S.api.listYears()), String(+dy - 1), dy, String(+dy + 1)])].sort();
     const sy = localStorage.getItem('ra-year');

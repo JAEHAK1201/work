@@ -1,7 +1,7 @@
 # 선택과목 교실 배치
 
 선택과목 시간에 선생님들이 쓸 교실을 겹치지 않게 정해 주는 웹앱이에요.
-분반 편성기(class-sectioning)·보강 신청(doksan-bang)과 같은 방식(순수 HTML/JS + Firebase)으로 만들었어요.
+순수 HTML/JS 화면은 **GitHub Pages**에, 자료는 **구글 시트**(Apps Script)에 저장해요.
 
 ## 쓰는 순서
 1. **시간표**: 칸을 누르고 키보드로 A, B, C…를 쳐요(글자마다 새 색). 마우스 오른쪽 버튼으로 기타(자치·동아리 등)·수업 없음(사선)을 넣어요.
@@ -27,33 +27,35 @@
 |---|---|
 | `public/index.html` | 화면 뼈대 |
 | `public/style.css` | 모양 (흑백 바탕 + 파스텔 블록 색) |
-| `public/fb-config.js` | Firebase 연결 정보 (비어 있으면 미리보기 모드) |
-| `public/store.js` | 저장: Firestore 또는 브라우저(localStorage) |
+| `public/config.js` | 구글 시트 연결 주소 (비워 두면 첫 화면에서 적어요) |
+| `public/store.js` | 저장: 구글 시트 또는 브라우저(localStorage, 미리보기) |
+| `public/xlsx.js` | 엑셀 양식 만들기 · 읽기 |
 | `public/solver.js` | 배치 엔진 · 대안 · 점검 |
 | `public/parse.js` | 엑셀 신청표 · 신청 칸 글 읽기 |
 | `public/app.js` | 화면 동작 |
-| `firestore.rules` | 보안 규칙 (등록된 계정만 읽기·쓰기) |
+| `apps-script/Code.gs` | 구글 시트에 붙여 넣는 저장 코드 (비밀번호 확인) |
 
 학기 구분은 없고(매 학기 한 번 작업), 학년도마다 자료 하나예요.
-Firestore 구조: `access/main {owner, emails}`, `years/{학년도}/terms/기본` 문서 하나에 시간표·교실·수업·결과를 모두 저장해요.
+시트의 `자료` 탭에 학년도마다 JSON 하나(길면 여러 칸으로 나눔)로 저장하고, 저장할 때마다 `2027 배치` 같은 탭에 수업별 배정 교실을 보기 좋게 적어요.
 
 ## 미리보기
-`public` 폴더를 아무 웹 서버로 열면 돼요. `fb-config.js`가 비어 있거나 주소 끝에 `?mock`을 붙이면
-이 브라우저에만 저장하는 미리보기 모드로 열려요.
+`public` 폴더를 아무 웹 서버로 열면 돼요. 주소 끝에 `?mock`을 붙이면 이 브라우저에만 저장하는 미리보기 모드로 열려요.
 
 ```bash
 cd public && python3 -m http.server 8000
 ```
 
-## Firebase에 올리기
-1. Firebase 콘솔에서 새 프로젝트를 만들어요 (예: `room-assign`).
-2. Authentication → Google 로그인 사용 설정, Firestore 데이터베이스 만들기.
-3. 프로젝트 설정 → 웹 앱 추가 → 나온 값을 `public/fb-config.js`에 붙여 넣어요.
-4. `.firebaserc`의 프로젝트 ID를 바꾸고 배포해요.
+## 구글 시트 연결하기
+1. 새 구글 시트를 만들어요 (이름 자유, 예: `교실 배치 자료`).
+2. 메뉴 **확장 프로그램 → Apps Script** → 나온 코드를 모두 지우고 `apps-script/Code.gs` 내용을 붙여 넣어요.
+3. 맨 위 `const PASSWORD = '여기에-비밀번호';` 를 원하는 비밀번호로 바꾸고 💾 저장.
+4. 오른쪽 위 **배포 → 새 배포** → 톱니바퀴에서 **웹 앱** → 실행: **나**, 액세스 권한: **모든 사용자** → 배포.
+   권한 허용 창이 뜨면 본인 계정 → 고급 → (안전하지 않음)으로 이동 → 허용.
+5. 나온 **웹 앱 URL**(`https://script.google.com/macros/s/…/exec`)을 복사해 웹앱 첫 화면에 비밀번호와 함께 넣어요.
+   `public/config.js`의 `SHEET_URL`에 적어 두면 다음부터는 비밀번호만 물어요.
 
-```bash
-firebase deploy --only hosting,firestore:rules
-```
+비밀번호를 바꾸려면 Code.gs의 PASSWORD를 고치고 **배포 → 배포 관리 → ✏️ → 버전: 새 버전 → 배포**를 눌러요(주소는 그대로).
 
-5. **배포하자마자 관리자 계정으로 먼저 로그인**하세요. 처음 로그인한 계정이 관리자가 돼요.
-   다른 선생님 계정은 오른쪽 위 **사용자 관리**에서 추가해요.
+## GitHub Pages에 올리기
+`public` 폴더 안의 파일을 공개 저장소(예: `room-assign`)의 맨 위에 올리고,
+그 저장소 **Settings → Pages → Branch: main / (root) → Save**. 잠시 뒤 `https://아이디.github.io/room-assign/` 에서 열려요.
