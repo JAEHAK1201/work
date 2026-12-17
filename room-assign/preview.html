@@ -1819,7 +1819,7 @@ const Store = (() => {
     </section>`;
     if (!R) return h;
     const an = analysis();
-    return h + resultSheet(an) + misses(an);
+    return h + resultSheet(an) + splits(an) + misses(an);
   }
   // 교실마다 배정된 신청 (같은 신청 묶음은 한 칸)
   // 교실 → 시간 → [수업id] (같은 시간에 여럿이면 겹침)
@@ -1927,16 +1927,37 @@ const Store = (() => {
       if (key.startsWith('id:')) (bs[l.grade]?.[l.block] || []).forEach(sl => by[sl] = to);
       else Object.keys(by).forEach(sl => { if (by[sl] === from) by[sl] = to; });
       if (!Object.keys(by).length) return;
-      R0.assign[l.id] = by; R0.locked ||= {}; R0.kind ||= {}; R0.locked[l.id] = true; R0.kind[l.id] = 'manual'; n++;
+      R0.assign[l.id] = by; R0.moved ||= {}; R0.moved[l.id] = true; n++;   // 옮겨도 고정은 안 해요 (고정은 오른쪽 클릭 📌로만)
     });
     if (n) { changed(); toast(`${ls[0].teacher} 선생님 ${only ? ls.map(l => l.block).sort().join("·") + "블록을" : "수업을"} ${anyRoom(to)?.name || ''}(으)로 옮겼어요.`); }
+  }
+  // 나뉜 수업: 한 신청(같은 칸)의 블록들이 서로 다른 교실에 있거나, 한 블록이 시간마다 다른 교실을 쓰는 경우
+  function splits(an) {
+    const R = S.D.result, A = R?.assign || {}; if (!R) return '';
+    const nm = id => esc(anyRoom(id)?.name || an.P.byId.get(id)?.name || '(지운 교실)');
+    const groups = new Map(); S.D.lessons.forEach(l => { const k = gkey(l); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(l); });
+    const list = [];
+    groups.forEach(ls => {
+      const roomsOf = l => [...new Set(Object.values(A[l.id] || {}))];
+      const all = new Set(ls.flatMap(roomsOf));
+      if (all.size < 2) return;
+      const l0 = ls[0];
+      const parts = ls.slice().sort((a, b) => byName(a.block, b.block)).map(l => {
+        const rs = roomsOf(l);
+        return `<i class="dot b${l.block}">${l.block}</i>${rs.length ? rs.map(nm).join(' + ') : '<span class="err">미배정</span>'}${R.locked?.[l.id] ? ' 📌' : ''}`;
+      }).join(' &nbsp; ');
+      list.push(`<li><div class="mh"><b>${esc(l0.teacher)}</b> ${l0.grade}학년 ${esc(l0.subject || '')} <span class="hint" style="margin:0">신청 ${nm(l0.prefRoom)} · 교실 ${all.size}곳</span></div><div>${parts}</div></li>`);
+    });
+    if (!list.length) return `<section class="card"><h2>나뉜 수업</h2><div class="msg ok">모든 수업이 한 교실을 써요. ✓</div></section>`;
+    return `<section class="card"><h2>나뉜 수업 <small>${list.length}개</small></h2>
+      <p class="hint">한 수업의 블록이 여러 교실로 나뉘었어요. 위 표에서 한 교실로 끌어다 모아 주세요.</p><ul class="miss">${list.join('')}</ul></section>`;
   }
   // 요구대로 못 한 것: 무엇을 · 왜 · 그래서 어떻게
   function misses(an) {
     const R = S.D.result, nm = id => esc(anyRoom(id)?.name || an.P.byId.get(id)?.name || '(지운 교실)');
     // 배치할 때 자동으로 못 맞춘 것만: 직접 옮기거나 고정(📌)한 수업은 빼요
     const off = an.rows.filter(x => x.status !== 'pref');
-    const list = off.filter(x => x.status === 'none' || !R.locked?.[x.l.id])
+    const list = off.filter(x => x.status === 'none' || !(R.locked?.[x.l.id] || R.moved?.[x.l.id]))
       .sort((a, b) => (a.status === 'none' ? 0 : 1) - (b.status === 'none' ? 0 : 1) || byName(a.l.grade, b.l.grade) || byName(a.l.block, b.l.block) || byName(a.l.teacher, b.l.teacher));
     const nMine = off.length - list.length;
     const mineNote = nMine ? `<p class="hint">직접 옮기거나 고정(📌)한 수업 ${nMine}개는 이 목록에서 뺐어요.</p>` : '';
@@ -1945,7 +1966,7 @@ const Store = (() => {
     const items = list.map(x => {
       const l = x.l, A = an.alts[l.id];
       const head = `<i class="dot b${l.block}">${l.block}</i><b>${esc(l.teacher)}</b> ${l.grade}학년 ${esc(l.subject || '')} <span class="hint" style="margin:0">${l.slots.join('·')} · 신청 ${nm(l.prefRoom)}</span>`;
-      const manual = !!R.locked?.[l.id];
+      const manual = !!(R.locked?.[l.id] || R.moved?.[l.id]);
       const pr = an.P.byId.get(l.prefRoom), cf = pr ? an.conflictsFor(pr, l) : [];
       const byWho = {}; cf.forEach(c => (byWho[c.why] ||= []).push(c.s));
       const why = cf.length ? `신청한 ${pr.name}을(를) ` + Object.entries(byWho).map(([w, ss]) => `${ss.join('·')}에 ${w === '학급 수업' ? '학급 수업이' : w.replace(/^(\d학년 [A-Z]) (.+)$/, '$2 선생님($1)') + ' 수업이'}`).join(', ') + ' 쓰고 있어요'
@@ -2218,9 +2239,9 @@ ${list.map(page).join('\n')}
       finally { busy(-1); }
     }, 40);
   }
-  function setAssign(id, by, kind, lock = true) {
-    const R = S.D.result; R.assign[id] = by; R.locked ||= {}; R.kind ||= {};
-    if (lock && by) { R.locked[id] = true; R.kind[id] = kind; } else { delete R.locked[id]; delete R.kind[id]; }
+  function setAssign(id, by) {
+    const R = S.D.result; R.assign[id] = by; R.moved ||= {};
+    if (by) R.moved[id] = true; else { delete R.moved[id]; delete R.locked?.[id]; delete R.kind?.[id]; }
     // 직접 바꾼 것은 결과를 새로 만든 것이 아니므로 sig는 그대로 (자료가 그대로면 '바뀌었어요' 안내가 안 뜸)
     changed();
   }
@@ -2235,7 +2256,7 @@ ${list.map(page).join('\n')}
         <span class="hint">${cf.length ? '겹침: ' + esc(cf.map(c => `${c.s} ${c.why}`).join(', ')) : '모든 시간 비어 있음'}</span></span>
         <button class="btn small" data-act="pick" data-id="${l.id}" data-room="${r.id}" ${cf.length || on ? 'disabled' : ''}>고르기</button></div>`;
     };
-    modal(`<h3>${lessonTitle(l)}</h3><p class="hint">${l.slots.join(' · ')} · 고르면 🔒 고정돼요. 겹치는 교실은 먼저 그 수업을 옮겨 주세요.</p>
+    modal(`<h3>${lessonTitle(l)}</h3><p class="hint">${l.slots.join(' · ')} · 고정하려면 결과 칸을 오른쪽 클릭(📌)하세요. 겹치는 교실은 먼저 그 수업을 옮겨 주세요.</p>
       ${list.map(([n, rs]) => `<div class="cap" style="font-weight:800;margin:12px 0 2px">${n}</div>${rs.sort((a, b) => byName(a.name, b.name)).map(item).join('')}`).join('')}
       <div class="row end" style="margin-top:14px">${row.rooms.length ? `<button class="btn small danger" data-act="unassign" data-id="${l.id}">배정 비우기</button>` : ''}</div>`, true);
   }
@@ -2286,16 +2307,16 @@ ${list.map(page).join('\n')}
       case 'pick': {
         const l = analysis().lById.get(id), r = [...rooms(), ...homes()].find(x => x.id === t.dataset.room);
         const by = {}; l.slots.forEach(s => by[s] = r.id);
-        closeModal(); setAssign(id, by, r.home ? 'home' : 'manual');
+        closeModal(); setAssign(id, by);
         toast(`${l.teacher} 선생님 수업을 ${r.name}(으)로 정했어요.`); break;
       }
-      case 'unassign': closeModal(); setAssign(id, null, '', false); break;
+      case 'unassign': closeModal(); setAssign(id, null); break;
       case 'applyAlt': {
         const an = analysis(), l = an.lById.get(id), A = an.alts[id]; let by = {};
         if (t.dataset.kind === 'split') by = { ...A.splits[+t.dataset.i].by };
         else l.slots.forEach(s => by[s] = t.dataset.room);
-        setAssign(id, by, t.dataset.kind);
-        toast('대안을 적용하고 고정했어요.'); break;
+        setAssign(id, by);
+        toast('대안을 적용했어요.'); break;
       }
     }
   });
