@@ -258,6 +258,9 @@ input.flin.wide{width:60px;font-size:15px;padding:5px 8px}
 .sheet tr.hh th.lab{background:#fff;font-weight:500;font-size:12px}
 .sheet th.lab{font-size:12px}
 .sheet .pad{background:#f4f6f8}
+.sheet tr.addrow th,.sheet tr.addrow td{height:auto;padding:2px;background:#fbfcfd}
+.rowbtn{width:24px;height:22px;margin:0 2px;border:1.4px solid var(--line-strong);border-radius:7px;background:#fff;font-weight:800;line-height:1;cursor:pointer}
+.rowbtn:hover{border-color:var(--ink);background:var(--soft)}
 /* 배치 결과 표는 한 화면에 들어오게 조금 작게 */
 .sheet.rs .rq{min-width:86px;height:60px;padding:2px 4px;line-height:1.25}
 .sheet.rs th.lab{min-width:52px}

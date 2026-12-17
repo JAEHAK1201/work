@@ -771,7 +771,10 @@
     const cols = [...topCols, ...homeCols];
     const nSp = rooms().filter(r => r.special).reduce((n, r) => n + (byRoom.get(r.id)?.size || 0), 0);
     const lists = new Map(cols.map(c => [c.id, [...(byRoom.get(c.id)?.values() || [])]]));
-    const nrowsOf = (list, min = 4) => Math.max(min, ...list.map(c => lists.get(c.id).length));   // 교과교실 4줄 · 학급 교실은 쓰는 만큼 (넘치면 늘어나요)
+    // 줄 수: 수업이 있는 만큼 + ＋로 늘린 만큼 (이 브라우저에 기억)
+    const ex = rowsEx();
+    const nrowsOf = (list, key) => Math.max(1, ...list.map(c => lists.get(c.id).length)) + (ex[key] || 0);
+    const addRow = key => `<tr class="addrow"><th class="lab"><button class="rowbtn" data-act="rowAdd" data-band="${key}" title="빈 줄 하나 더">＋</button>${ex[key] ? `<button class="rowbtn" data-act="rowDel" data-band="${key}" title="늘린 줄 하나 빼기">－</button>` : ''}</th><td colspan="${W}"></td></tr>`;
     let nConf = 0;
     const cell = (c, ent) => {
       if (!ent) return `<td class="rq none" data-drop="${c.id}"></td>`;
@@ -806,14 +809,17 @@
     if (!cols.length) return '';
     const W = Math.max(topCols.length, ...homeBands.map(b => b.cols.length));
     const head = list => list.map(c => `<th data-col="${c.id}"><div>${esc(c.name)}</div><small>${esc(c.sub)}</small></th>`).join('') + '<th class="pad"></th>'.repeat(W - list.length);
-    const band = (list, min) => Array.from({ length: nrowsOf(list, min) }, (_, i) => `<tr><th class="lab">${i + 1}</th>${list.map(c => cell(c, lists.get(c.id)[i])).join('')}${'<td class="pad"></td>'.repeat(W - list.length)}</tr>`).join('');
-    const body = (topCols.length ? band(topCols) : '') + homeBands.map(b => `<tr class="hh"><th class="lab">${b.g}학년 학급</th>${head(b.cols)}</tr>${band(b.cols, 1)}`).join('');
+    const band = (list, key) => Array.from({ length: nrowsOf(list, key) }, (_, i) => `<tr><th class="lab">${i + 1}</th>${list.map(c => cell(c, lists.get(c.id)[i])).join('')}${'<td class="pad"></td>'.repeat(W - list.length)}</tr>`).join('');
+    const body = (topCols.length ? band(topCols, 'top') + addRow('top') : '') + homeBands.map(b => `<tr class="hh"><th class="lab">${b.g}학년 학급</th>${head(b.cols)}</tr>${band(b.cols, 'h' + b.g)}${addRow('h' + b.g)}`).join('');
     return `<section class="card"><h2>배치 결과 <small>칸을 끌어 다른 교실 칸에 놓으면 통째로 옮겨져요 · 파란 칸 = 신청과 다른 교실 · 오른쪽 클릭 = 고정(📌)</small></h2>
       ${nConf ? `<div class="msg warn">노란 칸 ${nConf}개에 문제가 있어요. 마우스를 대면 무엇이 문제인지 보이고, 옮겨도 겹치지 않는 교실이 <b style="background:var(--green-soft);padding:0 4px;border-radius:4px">연한 초록</b>으로 보여요.</div>` : ''}
       ${nSp ? `<p class="hint">특별실에 배치된 수업 ${nSp}개는 이 표에 없어요. ⑤ 교실 시간표에서 볼 수 있어요.</p>` : ''}
       <div class="tablewrap"><table class="sheet rs"><thead><tr><th class="lab">교과교실</th>${head(topCols)}</tr></thead>
       <tbody>${body}</tbody></table></div></section>`;
   }
+  // 배치 결과 표에서 ＋로 늘린 줄 수 (화면 모양이라 자료가 아니라 이 브라우저에만 기억)
+  const rowsEx = () => S.rowsEx ||= (() => { try { return JSON.parse(localStorage.getItem('ra-rows')) || {}; } catch { return {}; } })();
+  function setRowsEx(key, d) { const ex = rowsEx(); ex[key] = Math.max(0, (ex[key] || 0) + d); localStorage.setItem('ra-rows', JSON.stringify(ex)); render(); }
   // 끌어다 놓기: 묶음(같은 신청)을 그 교실에서 → 다른 교실로 통째로
   function moveGroup(key, from, to, only = null) {
     if (!to || from === to) return;
@@ -1154,6 +1160,8 @@ ${list.map(page).join('\n')}
       case 'note': { const sp = Solver.spAt(S.D, t.dataset.room, t.dataset.s); if (sp.length) openSp(t.dataset.room, sp[0].id); else openNote(t.dataset.room, t.dataset.s); break; }
       case 'spEdit': if (!e.target.closest('[data-act="spDel"]')) openSp(t.dataset.room, t.dataset.id || ''); break;
       case 'spDel': { const x = S.D.special.find(v => v.id === id); if (!x || !await ask(`${x.subject || x.teacher} 수업을 지울까요?`, { ok: '지우기', danger: true })) break; remember('특별실 수업 지우기'); S.D.special = S.D.special.filter(v => v.id !== id); changed(); break; }
+      case 'rowAdd': setRowsEx(t.dataset.band, 1); break;
+      case 'rowDel': setRowsEx(t.dataset.band, -1); break;
       case 'pickAll': S.pick = new Set(rooms().map(r => r.id)); render(); break;
       case 'pickNone': S.pick = new Set(); render(); break;
       case 'printTT': {
