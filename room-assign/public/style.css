@@ -349,3 +349,6 @@ input.flin.wide{width:60px;font-size:15px;padding:5px 8px}
 .pt.pick td.on.conf{background:#FFF27A}
 .pt.pick.auto td{cursor:default}
 @media (max-width:860px){.sprow{grid-template-columns:1fr}}
+
+.rq .dot.pick[draggable]{cursor:grab}
+.rq .dot.picked{outline:2.5px solid var(--green);outline-offset:1px;transform:scale(1.15)}
