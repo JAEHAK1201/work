@@ -1,7 +1,8 @@
 // 선택과목 교실 배치 엔진
 // - 수업 하나 = 선생님 · 학년 · 블록(A, B, C … 시간표에 적은 알파벳). 수업은 그 블록의 모든 시간에 같은 교실을 씀(수업-교실 고정)
 // - 같은 시간에 한 교실은 한 수업만 (2·3학년 블록 시간이 겹치면 두 학년이 교실을 나눠 가짐)
-// - 점수: 배정된 수업 수 ≫ 신청 교실 > 신청 교실과 같은 층 > 같은 선생님은 같은 교실
+// - 한 수업(같은 신청 칸의 여러 블록)은 한 교실을 통째로 씀: 묶음째로 배치하고, 묶음째로 못 넣을 때만 블록마다 나눠요
+// - 점수: 배정된 수업 수 ≫ 한 수업 한 교실 > 신청 교실 > 신청 교실과 같은 층 > 같은 선생님은 같은 교실
 // - 학급 교실은 그 교실을 신청한 수업에만 쓰고(비어 있는 시간일 때), 나머지는 못 넣은 수업의 대안으로만 알려 줌
 //   (학급 교실은 그 학년이 선택과목 블록이거나 수업이 없는 시간에만 비어 있음)
 const Solver = (() => {
@@ -10,7 +11,7 @@ const Solver = (() => {
   const BLOCKS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');   // 블록 이름은 알파벳 한 글자
   const GRADES = ['2', '3'];
   const FLOORS = ['3', '4', '5'];
-  const W = { ASSIGN: 1000, ROOM: 100, FLOOR: 20, SAME: 4 };
+  const W = { ASSIGN: 1000, GROUP: 900, ROOM: 100, FLOOR: 20, SAME: 4 };
   const isBlock = v => typeof v === 'string' && /^[A-Z]$/.test(v);
   const rnd = n => (Math.random() * n) | 0;
   function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -92,84 +93,114 @@ const Solver = (() => {
     L.filter(l => !l.slots.length).forEach(l => out[l.id] = null);
     const Lx = L.filter(l => l.slots.length), n = Lx.length;
     const sl = Lx.map(l => l.slots.map(s => order.get(s)));
-    const cands = Lx.map(l => rooms.map((r, i) => i).filter(i => usable(D, l, rooms[i])));
     const val = Lx.map(l => rooms.map(r => value(l, r, byId)));
-    const maxVal = val.map((v, i) => Math.max(0, ...cands[i].map(r => v[r])));
-    const pref = Lx.map(l => rIdx.has(l.prefRoom) ? rIdx.get(l.prefRoom) : -1);
-    const tk = Lx.map(l => (l.teacher || '').trim());
+    const okRoom = Lx.map(l => rooms.map(r => usable(D, l, r)));
+    // 한 수업(같은 신청 칸의 여러 블록)은 한 교실: 묶음을 한 덩어리로 배치해요 (신청 교실보다 우선)
+    // 묶음 안의 시간이 서로 겹치면 한 교실에 못 들어가니 블록마다 따로 다뤄요
+    const gkey = l => l.cell || `${l.prefRoom}|${l.teacher}|${l.grade}|${l.subject}`;
+    const lockedRoom = new Map();   // 묶음 중 고정된 블록이 쓰는 교실 → 나머지도 그 교실이면 좋음
+    lessons.forEach(l => { const by = locked[l.id]; if (!by) return; const rs = new Set(Object.values(by)); if (rs.size === 1 && rIdx.has([...rs][0])) lockedRoom.set(gkey(l), rIdx.get([...rs][0])); });
+    const byKey = new Map(); Lx.forEach((l, i) => { const k = gkey(l); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(i); });
+    const U = [];
+    byKey.forEach((mem, k) => {
+      const all = mem.flatMap(i => sl[i]);
+      if (new Set(all).size === all.length) U.push({ mem, k }); else mem.forEach(i => U.push({ mem: [i], k }));
+    });
+    const m = U.length;
+    const usl = U.map(u => u.mem.flatMap(i => sl[i]));
+    const cands = U.map(u => rooms.map((r, i) => i).filter(r => u.mem.every(i => okRoom[i][r])));
+    const uval = U.map(u => rooms.map((r, ri) => u.mem.reduce((t, i) => t + val[i][ri], 0) + (lockedRoom.get(u.k) === ri ? W.GROUP * u.mem.length : 0)));
+    const maxVal = uval.map((v, u) => Math.max(0, ...cands[u].map(r => v[r])));
+    const pref = U.map(u => { const p = Lx[u.mem[0]].prefRoom; return rIdx.has(p) ? rIdx.get(p) : -1; });
+    const tk = U.map(u => (Lx[u.mem[0]].teacher || '').trim());
     const base = occ.slice();
-    const a = new Int32Array(n).fill(-1);
-    const free = (i, r) => { for (const s of sl[i]) if (occ[r * S + s] !== -1) return false; return true; };
-    const place = (i, r) => { a[i] = r; for (const s of sl[i]) occ[r * S + s] = i; };
-    const unplace = i => { const r = a[i]; if (r < 0) return; for (const s of sl[i]) if (occ[r * S + s] === i) occ[r * S + s] = -1; a[i] = -1; };
+    const a = new Int32Array(m).fill(-1);
+    const free = (u, r) => { for (const s of usl[u]) if (occ[r * S + s] !== -1) return false; return true; };
+    const place = (u, r) => { a[u] = r; for (const s of usl[u]) occ[r * S + s] = u; };
+    const unplace = u => { const r = a[u]; if (r < 0) return; for (const s of usl[u]) if (occ[r * S + s] === u) occ[r * S + s] = -1; a[u] = -1; };
     function total() {
       let t = 0; const same = new Map();
-      for (let i = 0; i < n; i++) {
-        if (a[i] < 0) continue;
-        t += val[i][a[i]];
-        if (tk[i]) { const k = tk[i] + '|' + a[i]; same.set(k, (same.get(k) || 0) + 1); }
+      for (let u = 0; u < m; u++) {
+        if (a[u] < 0) continue;
+        t += uval[u][a[u]];
+        if (tk[u]) { const k = tk[u] + '|' + a[u]; same.set(k, (same.get(k) || 0) + 1); }
       }
       same.forEach(c => t += W.SAME * (c - 1));
       return t;
     }
-    function bestFree(i) {
+    function bestFree(u) {
       let best = -1, bv = -1;
-      for (const r of cands[i]) {
-        if (!free(i, r)) continue;
-        let v = val[i][r] + Math.random();
-        if (tk[i]) for (let k = 0; k < n; k++) if (k !== i && a[k] === r && tk[k] === tk[i]) { v += W.SAME; break; }
+      for (const r of cands[u]) {
+        if (!free(u, r)) continue;
+        let v = uval[u][r] + Math.random();
+        if (tk[u]) for (let k = 0; k < m; k++) if (k !== u && a[k] === r && tk[k] === tk[u]) { v += W.SAME; break; }
         if (v > bv) { bv = v; best = r; }
       }
       return best;
     }
-    const fillEmpty = () => { for (let i = 0; i < n; i++) if (a[i] < 0) { const b = bestFree(i); if (b >= 0) place(i, b); } };
+    const fillEmpty = () => { for (let u = 0; u < m; u++) if (a[u] < 0) { const b = bestFree(u); if (b >= 0) place(u, b); } };
     function greedy() {
       occ.set(base); a.fill(-1);
-      const ord = shuffle([...Array(n).keys()]).sort((x, y) => (cands[x].length - cands[y].length) || (sl[y].length - sl[x].length) || ((pref[y] >= 0) - (pref[x] >= 0)));
-      ord.forEach(i => { const b = bestFree(i); if (b >= 0) place(i, b); });
+      const ord = shuffle([...Array(m).keys()]).sort((x, y) => (cands[x].length - cands[y].length) || (usl[y].length - usl[x].length) || ((pref[y] >= 0) - (pref[x] >= 0)));
+      ord.forEach(u => { const b = bestFree(u); if (b >= 0) place(u, b); });
     }
 
     const t0 = performance.now();
     let bestScore = -1, bestA = null, rounds = 0;
-    while (n && (rounds === 0 || performance.now() - t0 < ms)) {
+    while (m && (rounds === 0 || performance.now() - t0 < ms)) {
       rounds++;
       greedy();
       let cur = total(); if (cur > bestScore) { bestScore = cur; bestA = a.slice(); }
       let T = 60;
-      const iters = 3000 + n * 150;
+      const iters = 3000 + m * 150;
       for (let it = 0; it < iters; it++) {
-        let i = rnd(n);
+        let u = rnd(m);
         if (Math.random() < 0.6) {   // 못 넣었거나 희망과 다른 수업을 주로 건드림
-          const bad = []; for (let k = 0; k < n; k++) if (a[k] < 0 || val[k][a[k]] < maxVal[k]) bad.push(k);
-          if (bad.length) i = bad[rnd(bad.length)];
+          const bad = []; for (let k = 0; k < m; k++) if (a[k] < 0 || uval[k][a[k]] < maxVal[k]) bad.push(k);
+          if (bad.length) u = bad[rnd(bad.length)];
         }
-        const cs = cands[i]; if (!cs.length) continue;
-        const r = (pref[i] >= 0 && Math.random() < 0.35 && cs.includes(pref[i])) ? pref[i] : cs[rnd(cs.length)];
-        if (r === a[i]) continue;
+        const cs = cands[u]; if (!cs.length) continue;
+        const r = (pref[u] >= 0 && Math.random() < 0.35 && cs.includes(pref[u])) ? pref[u] : cs[rnd(cs.length)];
+        if (r === a[u]) continue;
         // 그 교실을 그 시간에 쓰는 수업들을 밀어내고 들어감 (고정 수업이 있으면 못 감)
         const K = new Set(); let blocked = false;
-        for (const s of sl[i]) { const o = occ[r * S + s]; if (o === -2) { blocked = true; break; } if (o >= 0 && o !== i) K.add(o); }
+        for (const s of usl[u]) { const o = occ[r * S + s]; if (o === -2) { blocked = true; break; } if (o >= 0 && o !== u) K.add(o); }
         if (blocked) continue;
         const before = a.slice();
-        unplace(i); K.forEach(unplace); place(i, r);
+        unplace(u); K.forEach(unplace); place(u, r);
         shuffle([...K]).forEach(k => { const b = bestFree(k); if (b >= 0) place(k, b); });
         fillEmpty();
         const nw = total();
         if (nw >= cur || Math.random() < Math.exp((nw - cur) / T)) {
           cur = nw; if (cur > bestScore) { bestScore = cur; bestA = a.slice(); }
         } else {   // 되돌리기
-          for (let k = 0; k < n; k++) if (a[k] !== before[k]) unplace(k);
-          for (let k = 0; k < n; k++) if (a[k] !== before[k] && before[k] >= 0) place(k, before[k]);
+          for (let k = 0; k < m; k++) if (a[k] !== before[k]) unplace(k);
+          for (let k = 0; k < m; k++) if (a[k] !== before[k] && before[k] >= 0) place(k, before[k]);
         }
         T = Math.max(2, T * 0.9993);
       }
       if (performance.now() - t0 > ms) break;
     }
     occ.set(base); a.fill(-1);
-    if (bestA) bestA.forEach((r, i) => { if (r >= 0) place(i, r); });
+    if (bestA) bestA.forEach((r, u) => { if (r >= 0) place(u, r); });
+    const roomOf = new Int32Array(n).fill(-1);
+    U.forEach((u, ui) => { if (a[ui] >= 0) u.mem.forEach(i => roomOf[i] = a[ui]); });
+    // 묶음째로는 못 넣은 수업만 마지막에 블록마다 따로 넣어 봐요 (안 넣는 것보다는 나눠 쓰는 게 나음)
+    U.forEach((u, ui) => {
+      if (a[ui] >= 0) return;
+      u.mem.forEach(i => {
+        let best = -1, bv = -1;
+        rooms.forEach((_, r) => {
+          if (!okRoom[i][r] || !sl[i].every(s => occ[r * S + s] === -1)) return;
+          const v = val[i][r] + (u.mem.some(j => j !== i && roomOf[j] === r) || lockedRoom.get(u.k) === r ? W.GROUP : 0);
+          if (v > bv) { bv = v; best = r; }
+        });
+        if (best >= 0) { roomOf[i] = best; sl[i].forEach(s => occ[best * S + s] = -3); }
+      });
+    });
     Lx.forEach((l, i) => {
-      if (a[i] < 0) { out[l.id] = null; return; }
-      const by = {}; l.slots.forEach(s => by[s] = rooms[a[i]].id); out[l.id] = by;
+      if (roomOf[i] < 0) { out[l.id] = null; return; }
+      const by = {}; l.slots.forEach(s => by[s] = rooms[roomOf[i]].id); out[l.id] = by;
     });
     return { assign: out, rounds };
   }
