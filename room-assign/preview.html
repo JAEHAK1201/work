@@ -295,6 +295,9 @@ input.flin.wide{width:60px;font-size:15px;padding:5px 8px}
 .rq.res{cursor:default}
 .rq.res:hover{box-shadow:none}
 .rq.moved{background:#E3EEFB}
+.rq.res{position:relative}
+.rq .pin{position:absolute;top:1px;right:2px;font-size:11px;line-height:1}
+.sheet .alt-ok,.sheet th.alt-ok{background:var(--green-soft) !important;box-shadow:inset 0 0 0 2px var(--green)}
 .rq .from{font-size:11px;color:var(--sky-text);margin-top:2px}
 .rq .dot.pick{cursor:pointer}
 .rq .dot.pick:hover{outline:2px solid var(--ink);outline-offset:1px}
@@ -1325,6 +1328,35 @@ const Store = (() => {
     else if (e.key === 'Escape') { S.sel = null; render(); }
   });
   function closeCtx() { $('#ctx')?.remove(); }
+  // 배치 결과 칸 오른쪽 클릭: 고정하기 / 고정 풀기 (고정한 수업은 다시 배치해도 그 교실 그대로)
+  document.addEventListener('contextmenu', e => {
+    const td = e.target.closest('td.rq.res[data-ids]'); if (!td || !S.D.result) return;
+    e.preventDefault(); closeCtx();
+    const R = S.D.result, ids = td.dataset.ids.split(' ').filter(id => R.assign?.[id]);
+    if (!ids.length) return;
+    const l0 = S.D.lessons.find(l => l.id === ids[0]), on = ids.every(id => R.locked?.[id]);
+    const m = document.createElement('div'); m.id = 'ctx'; m.className = 'ctx';
+    m.innerHTML = `<div class="ctxh">${esc(l0?.teacher || '')} · ${esc(l0?.subject || '')}</div>
+      ${on ? '<button data-pin="0">고정 풀기 <span class="hint">(다시 배치할 때 움직일 수 있어요)</span></button>'
+            : '<button data-pin="1">📌 고정하기 <span class="hint">(다시 배치해도 이 교실 그대로)</span></button>'}`;
+    document.body.appendChild(m);
+    m.style.left = Math.min(e.clientX, innerWidth - m.offsetWidth - 8) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - m.offsetHeight - 8) + 'px';
+    m.onclick = ev => {
+      const b = ev.target.closest('[data-pin]'); if (!b) return; closeCtx();
+      const pin = b.dataset.pin === '1'; remember(pin ? '고정하기' : '고정 풀기');
+      R.locked ||= {}; R.kind ||= {};
+      ids.forEach(id => { if (pin) { R.locked[id] = true; R.kind[id] ||= 'manual'; } else { delete R.locked[id]; delete R.kind[id]; } });
+      changed(); toast(pin ? `${l0?.teacher || ''} 선생님 수업을 고정했어요. 다시 배치해도 그대로예요.` : '고정을 풀었어요.');
+    };
+  });
+  // 노란(겹친) 칸에 마우스: 옮겨도 겹치지 않는 교실 열을 연한 초록으로
+  let altOn = null;
+  const altClear = () => { document.querySelectorAll('.alt-ok').forEach(x => x.classList.remove('alt-ok')); altOn = null; };
+  document.addEventListener('mouseover', e => {
+    const td = e.target.closest?.('td.rq.res.conf'); if (td === altOn) return;
+    altClear(); if (!td?.dataset.alts) return; altOn = td;
+    td.dataset.alts.split(' ').forEach(id => document.querySelectorAll(`table.sheet [data-drop="${CSS.escape(id)}"], table.sheet th[data-col="${CSS.escape(id)}"]`).forEach(x => x.classList.add('alt-ok')));
+  });
   document.addEventListener('contextmenu', e => {
     const td = e.target.closest('table.tt td[data-s]'); if (!td) return;
     e.preventDefault(); closeCtx();
@@ -1788,11 +1820,17 @@ const Store = (() => {
     const cell = (c, ent) => {
       if (!ent) return `<td class="rq none" data-drop="${c.id}"></td>`;
       const l0 = ent[0].l, want = l0.prefRoom, moved = want !== c.id;
-      const pr = problemsAt(c.id, [...new Set(ent.flatMap(e => e.slots))], new Set(ent.map(e => e.l.id)), an, oa);
+      const used = [...new Set(ent.flatMap(e => e.slots))], self = new Set(ent.map(e => e.l.id));
+      const pr = problemsAt(c.id, used, self, an, oa);
+      const ids = ent.map(e => e.l.id), pinned = ids.every(id => S.D.result.locked?.[id]);
+      // 겹친 칸: 같은 시간에 문제없이 옮길 수 있는 교실 (특별실은 '특별실도 쓰기'일 때만)
+      const alts = pr.length ? cols.filter(o => o.id !== c.id && (S.D.useSpecial || !anyRoom(o.id)?.special) && !problemsAt(o.id, used, self, an, oa).length) : [];
       if (pr.length) nConf++;
-      const tip = pr.length ? '⚠ ' + pr.join('\n⚠ ') : moved ? '신청: ' + (anyRoom(want)?.name || '(지운 교실)') + ' · 끌어서 다른 교실로 옮길 수 있어요' : '신청한 교실 · 끌어서 다른 교실로 옮길 수 있어요';
+      let tip = pr.length ? '⚠ ' + pr.join('\n⚠ ') + (alts.length ? '\n💡 초록 교실로 끌어 옮기면 겹치지 않아요: ' + alts.map(o => o.name).join(', ') : '\n💡 이 시간에 비어 있는 교실이 표에 없어요')
+        : moved ? '신청: ' + (anyRoom(want)?.name || '(지운 교실)') + ' · 끌어서 다른 교실로 옮길 수 있어요' : '신청한 교실 · 끌어서 다른 교실로 옮길 수 있어요';
+      tip += pinned ? '\n📌 고정됨 (다시 배치해도 그대로) · 오른쪽 클릭으로 풀기' : '\n오른쪽 클릭: 고정하기';
       const byG = {}; ent.forEach(e => (byG[e.l.grade] ||= []).push(e));
-      return `<td class="rq res ${pr.length ? 'conf' : moved ? 'moved' : ''}" draggable="true" data-drop="${c.id}" data-drag="${esc(gkey(l0))}|${c.id}" title="${esc(tip)}">
+      return `<td class="rq res ${pr.length ? 'conf' : moved ? 'moved' : ''}" draggable="true" data-drop="${c.id}" data-drag="${esc(gkey(l0))}|${c.id}" data-ids="${ids.join(' ')}" ${alts.length ? `data-alts="${alts.map(o => o.id).join(' ')}"` : ''} title="${esc(tip)}">${pinned ? '<span class="pin" aria-label="고정">📌</span>' : ''}
         <b>${esc(l0.teacher)}</b><div class="sj">${esc(l0.subject)}</div>
         <div class="bl">${Object.entries(byG).sort().map(([g, es]) => `<span class="g">${g}학년</span>${es.sort((a, b) => byName(a.l.block, b.l.block)).map(e =>
           `<i class="dot b${e.l.block} pick" data-act="change" data-id="${e.l.id}" title="${e.part ? e.slots.join('·') + '만 이 교실' : e.l.slots.join('·')} · 눌러서 교실 바꾸기">${e.l.block}</i>${e.part ? `<span class="g">${e.slots.join('·')}</span>` : ''}`).join('')}`).join(' ')}</div>
@@ -1800,9 +1838,9 @@ const Store = (() => {
     };
     if (!cols.length) return '';
     const body = Array.from({ length: nrows }, (_, i) => `<tr><th class="lab">${i + 1}</th>${cols.map(c => cell(c, lists.get(c.id)[i])).join('')}</tr>`).join('');
-    return `<section class="card"><h2>배치 결과 <small>칸을 끌어 다른 교실 칸에 놓으면 통째로 옮겨져요 · 파란 칸 = 신청과 다른 교실</small></h2>
-      ${nConf ? `<div class="msg warn">노란 칸 ${nConf}개에 문제가 있어요. 마우스를 대면 무엇이 문제인지 보여요.</div>` : ''}
-      <div class="tablewrap tall"><table class="sheet"><thead><tr><th class="lab"></th>${cols.map(c => `<th><div>${esc(c.name)}</div><small>${esc(c.sub)}</small></th>`).join('')}</tr></thead>
+    return `<section class="card"><h2>배치 결과 <small>칸을 끌어 다른 교실 칸에 놓으면 통째로 옮겨져요 · 파란 칸 = 신청과 다른 교실 · 오른쪽 클릭 = 고정(📌)</small></h2>
+      ${nConf ? `<div class="msg warn">노란 칸 ${nConf}개에 문제가 있어요. 마우스를 대면 무엇이 문제인지 보이고, 옮겨도 겹치지 않는 교실이 <b style="background:var(--green-soft);padding:0 4px;border-radius:4px">연한 초록</b>으로 보여요.</div>` : ''}
+      <div class="tablewrap tall"><table class="sheet"><thead><tr><th class="lab"></th>${cols.map(c => `<th data-col="${c.id}"><div>${esc(c.name)}</div><small>${esc(c.sub)}</small></th>`).join('')}</tr></thead>
       <tbody>${body}</tbody></table></div></section>`;
   }
   // 끌어다 놓기: 묶음(같은 신청)을 그 교실에서 → 다른 교실로 통째로
