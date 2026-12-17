@@ -1891,9 +1891,13 @@ const Store = (() => {
   // 요구대로 못 한 것: 무엇을 · 왜 · 그래서 어떻게
   function misses(an) {
     const R = S.D.result, nm = id => esc(anyRoom(id)?.name || an.P.byId.get(id)?.name || '(지운 교실)');
-    const list = an.rows.filter(x => x.status !== 'pref')
+    // 배치할 때 자동으로 못 맞춘 것만: 직접 옮기거나 고정(📌)한 수업은 빼요
+    const off = an.rows.filter(x => x.status !== 'pref');
+    const list = off.filter(x => x.status === 'none' || !R.locked?.[x.l.id])
       .sort((a, b) => (a.status === 'none' ? 0 : 1) - (b.status === 'none' ? 0 : 1) || byName(a.l.grade, b.l.grade) || byName(a.l.block, b.l.block) || byName(a.l.teacher, b.l.teacher));
-    if (!list.length) return `<section class="card"><h2>요구대로 못 한 것</h2><div class="msg ok">모든 수업을 신청한 교실 그대로 배치했어요. ✓</div></section>`;
+    const nMine = off.length - list.length;
+    const mineNote = nMine ? `<p class="hint">직접 옮기거나 고정(📌)한 수업 ${nMine}개는 이 목록에서 뺐어요.</p>` : '';
+    if (!list.length) return `<section class="card"><h2>요구대로 못 한 것</h2><div class="msg ok">${nMine ? '배치할 때 자동으로 못 맞춘 수업이 없어요.' : '모든 수업을 신청한 교실 그대로 배치했어요.'} ✓</div>${mineNote}</section>`;
     const nNone = list.filter(x => x.status === 'none').length;
     const items = list.map(x => {
       const l = x.l, A = an.alts[l.id];
@@ -1925,7 +1929,7 @@ const Store = (() => {
         <div><span class="k">${x.status === 'none' ? '결과' : '그래서'}</span>${did}</div>${alt}</li>`;
     }).join('');
     return `<section class="card"><h2>요구대로 못 한 것 <small>${list.length}개${nNone ? ` · 그중 교실을 못 정한 수업 ${nNone}개 (대안을 누르면 적용돼요)` : ''}</small></h2>
-      <ul class="miss">${items}</ul></section>`;
+      ${mineNote}<ul class="miss">${items}</ul></section>`;
   }
   // ───── ⑤ 교실 시간표 ─────
   const lessonLabel = l => (l.subject || l.teacher) + l.block;
