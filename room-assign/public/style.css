@@ -253,6 +253,14 @@ input.flin.wide{width:60px;font-size:15px;padding:5px 8px}
 .sheet thead th small{display:block;font-weight:500;color:var(--muted);font-size:11px}
 .sheet th.lab{background:#fff;min-width:64px;font-weight:500;position:sticky;left:0;z-index:2}
 .sheet thead th.lab{z-index:3}
+.sheet tr.hh th{background:#DCE6F2;padding:6px;font-weight:700;font-size:13px;border-top:2.4px solid var(--ink)}
+.sheet tr.hh th small{display:block;font-weight:500;color:var(--muted);font-size:11px}
+.sheet th.lab{font-size:12px}
+.sheet .pad{background:#f4f6f8}
+/* 배치 결과 표는 한 화면에 들어오게 조금 작게 */
+.sheet.rs .rq{min-width:86px;height:60px;padding:2px 4px;line-height:1.25}
+.sheet.rs th.lab{min-width:52px}
+.sheet.rs thead th,.sheet.rs tr.hh th{min-width:86px;padding:4px}
 .rq{min-width:96px;max-width:130px;height:74px;padding:4px 5px;cursor:pointer;line-height:1.35}
 .rq:hover{box-shadow:inset 0 0 0 2px var(--ink)}
 .rq b{font-size:13px}

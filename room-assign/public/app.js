@@ -758,12 +758,13 @@
       });
     });
     const reg = f => rooms().filter(r => !r.special && (f ? r.floor === f : !FLOORS.includes(r.floor))).sort((a, b) => byName(a.name, b.name));
-    const cols = [
-      ...regFloors().flatMap(f => reg(f).map(r => ({ id: r.id, name: r.name, sub: floorName(r.floor) }))),
-      ...rooms().filter(r => r.special).sort((a, b) => byName(a.name, b.name)).map(r => ({ id: r.id, name: r.name, sub: '특별실' })),
-      ...homes().filter(h => byRoom.has(h.id)).map(h => ({ id: h.id, name: h.name, sub: `학급 · ${floorName(h.floor)}` }))];
+    // 한눈에 보이게: 위에 교과교실, 바로 아래에 (쓰는) 학급 교실. 특별실은 ⑤ 교실 시간표에서 봐요
+    const topCols = regFloors().flatMap(f => reg(f).map(r => ({ id: r.id, name: r.name, sub: floorName(r.floor) })));
+    const homeCols = homes().filter(h => byRoom.has(h.id)).map(h => ({ id: h.id, name: h.name, sub: `학급 · ${floorName(h.floor)}` }));
+    const cols = [...topCols, ...homeCols];
+    const nSp = rooms().filter(r => r.special).reduce((n, r) => n + (byRoom.get(r.id)?.size || 0), 0);
     const lists = new Map(cols.map(c => [c.id, [...(byRoom.get(c.id)?.values() || [])]]));
-    const nrows = Math.max(1, ...[...lists.values()].map(l => l.length)) + 1;   // 맨 아래 한 줄은 끌어다 놓을 자리
+    const nrowsOf = list => Math.max(4, ...list.map(c => lists.get(c.id).length));   // 4줄 (넘치는 교실이 있을 때만 늘어나요)
     let nConf = 0;
     const cell = (c, ent) => {
       if (!ent) return `<td class="rq none" data-drop="${c.id}"></td>`;
@@ -785,10 +786,14 @@
         ${moved ? `<div class="from">신청 ${esc(anyRoom(want)?.name || '(지운 교실)')}</div>` : ''}</td>`;
     };
     if (!cols.length) return '';
-    const body = Array.from({ length: nrows }, (_, i) => `<tr><th class="lab">${i + 1}</th>${cols.map(c => cell(c, lists.get(c.id)[i])).join('')}</tr>`).join('');
+    const W = Math.max(topCols.length, homeCols.length);
+    const head = list => list.map(c => `<th data-col="${c.id}"><div>${esc(c.name)}</div><small>${esc(c.sub)}</small></th>`).join('') + '<th class="pad"></th>'.repeat(W - list.length);
+    const band = list => Array.from({ length: nrowsOf(list) }, (_, i) => `<tr><th class="lab">${i + 1}</th>${list.map(c => cell(c, lists.get(c.id)[i])).join('')}${'<td class="pad"></td>'.repeat(W - list.length)}</tr>`).join('');
+    const body = (topCols.length ? band(topCols) : '') + (homeCols.length ? `<tr class="hh"><th class="lab">학급 교실</th>${head(homeCols)}</tr>${band(homeCols)}` : '');
     return `<section class="card"><h2>배치 결과 <small>칸을 끌어 다른 교실 칸에 놓으면 통째로 옮겨져요 · 파란 칸 = 신청과 다른 교실 · 오른쪽 클릭 = 고정(📌)</small></h2>
       ${nConf ? `<div class="msg warn">노란 칸 ${nConf}개에 문제가 있어요. 마우스를 대면 무엇이 문제인지 보이고, 옮겨도 겹치지 않는 교실이 <b style="background:var(--green-soft);padding:0 4px;border-radius:4px">연한 초록</b>으로 보여요.</div>` : ''}
-      <div class="tablewrap tall"><table class="sheet"><thead><tr><th class="lab"></th>${cols.map(c => `<th data-col="${c.id}"><div>${esc(c.name)}</div><small>${esc(c.sub)}</small></th>`).join('')}</tr></thead>
+      ${nSp ? `<p class="hint">특별실에 배치된 수업 ${nSp}개는 이 표에 없어요. ⑤ 교실 시간표에서 볼 수 있어요.</p>` : ''}
+      <div class="tablewrap"><table class="sheet rs"><thead><tr><th class="lab">교과교실</th>${head(topCols)}</tr></thead>
       <tbody>${body}</tbody></table></div></section>`;
   }
   // 끌어다 놓기: 묶음(같은 신청)을 그 교실에서 → 다른 교실로 통째로
