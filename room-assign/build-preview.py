@@ -3,6 +3,7 @@
 import pathlib, re
 P = pathlib.Path(__file__).parent / 'public'
 html = (P / 'index.html').read_text()
+html = html.replace('?v=dev', '')  # 배포 때 붙는 버전 표시는 한 파일에선 필요 없음
 shim = """(function(){try{window.localStorage.setItem('_t','1');window.localStorage.removeItem('_t');}catch(e){var m={};var s={getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}}};try{Object.defineProperty(window,'localStorage',{value:s,configurable:true});}catch(_){}}})();
 window.SHEET_URL = ''; window.FORCE_MOCK = true;"""
 html = html.replace('<link rel="stylesheet" href="style.css">', '<style>\n' + (P / 'style.css').read_text() + '\n</style>')
