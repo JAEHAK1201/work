@@ -255,6 +255,7 @@ input.flin.wide{width:60px;font-size:15px;padding:5px 8px}
 .sheet thead th.lab{z-index:3}
 .sheet tr.hh th{background:#DCE6F2;padding:6px;font-weight:700;font-size:13px;border-top:2.4px solid var(--ink)}
 .sheet tr.hh th small{display:block;font-weight:500;color:var(--muted);font-size:11px}
+.sheet tr.hh th.lab{background:#fff;font-weight:500;font-size:12px}
 .sheet th.lab{font-size:12px}
 .sheet .pad{background:#f4f6f8}
 /* 배치 결과 표는 한 화면에 들어오게 조금 작게 */
