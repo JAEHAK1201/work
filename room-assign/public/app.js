@@ -297,14 +297,18 @@
       changed(); toast(pin ? `${l0?.teacher || ''} 선생님 수업을 고정했어요. 다시 배치해도 그대로예요.` : '고정을 풀었어요.');
     };
   });
-  // 노란(겹친) 칸에 마우스: 옮겨도 겹치지 않는 교실 열을 연한 초록으로
+  // 결과 칸에 마우스: 옮겨도 겹치지 않는 교실 열을 연한 초록으로
   let altOn = null;
   const altClear = () => { document.querySelectorAll('.alt-ok').forEach(x => x.classList.remove('alt-ok')); altOn = null; };
   document.addEventListener('mouseover', e => {
-    const td = e.target.closest?.('td.rq.res.conf'); if (td === altOn) return;
+    if (drag) return;   // 끄는 동안에는 끌기 시작한 칸의 초록을 그대로 둬요
+    const td = e.target.closest?.('td.rq.res'); if (td === altOn) return;
+    altShow(td);
+  });
+  function altShow(td) {
     altClear(); if (!td?.dataset.alts) return; altOn = td;
     td.dataset.alts.split(' ').forEach(id => document.querySelectorAll(`table.sheet [data-drop="${CSS.escape(id)}"], table.sheet th[data-col="${CSS.escape(id)}"]`).forEach(x => x.classList.add('alt-ok')));
-  });
+  }
   document.addEventListener('contextmenu', e => {
     const td = e.target.closest('table.tt td[data-s]'); if (!td) return;
     e.preventDefault(); closeCtx();
@@ -772,18 +776,22 @@
       const used = [...new Set(ent.flatMap(e => e.slots))], self = new Set(ent.map(e => e.l.id));
       const pr = problemsAt(c.id, used, self, an, oa);
       const ids = ent.map(e => e.l.id), pinned = ids.every(id => S.D.result.locked?.[id]);
-      // 겹친 칸: 겹치는 블록만 떼어 옮길 수 있는 교실 (교과교실 + 학급 교실, 표에 없는 학급 교실은 이름만 알려 줘요)
+      // 옮길 수 있는 교실 (교과교실 + 학급 교실, 표에 없는 학급 교실은 이름만 알려 줘요)
+      // 겹친 칸은 겹치는 블록만, 나머지 칸은 묶음 전체가 들어갈 수 있는 교실
       const bad = pr.length ? ent.filter(e => problemsAt(c.id, e.slots, self, an, oa).length) : [];
-      const badSl = [...new Set(bad.flatMap(e => e.slots))], whole = bad.length === ent.length;
+      const tgt = bad.length ? bad : ent, whole = tgt.length === ent.length;
+      const badSl = [...new Set(tgt.flatMap(e => e.slots))];
       const fits = id => id !== c.id && !problemsAt(id, badSl, self, an, oa).length;
-      const alts = bad.length ? cols.filter(o => fits(o.id)) : [];
-      const hidden = bad.length ? homes().filter(h => !lists.has(h.id) && fits(h.id)) : [];
+      const alts = cols.filter(o => fits(o.id));
+      const hidden = homes().filter(h => !lists.has(h.id) && fits(h.id));
       if (pr.length) nConf++;
       const badB = [...new Set(bad.map(e => e.l.block))].sort().join('·');
       let tip = pr.length ? '⚠ ' + pr.join('\n⚠ ')
           + (alts.length ? `\n💡 ${whole ? '' : `겹치는 ${badB}블록만 `}초록 교실로 끌어 옮기면 겹치지 않아요: ` + alts.map(o => o.name).join(', ') + (whole ? '' : `\n   (초록 칸에 놓으면 ${badB}블록만 옮겨져요)`) : '\n💡 이 시간에 비어 있는 교실이 표에 없어요')
           + (hidden.length ? `\n💡 표에 없는 학급 교실 ${hidden.map(h => h.name).join(', ')}도 비어 있어요 (블록 글자를 눌러 고를 수 있어요)` : '')
-        : moved ? '신청: ' + (anyRoom(want)?.name || '(지운 교실)') + ' · 끌어서 다른 교실로 옮길 수 있어요' : '신청한 교실 · 끌어서 다른 교실로 옮길 수 있어요';
+        : (moved ? '신청: ' + (anyRoom(want)?.name || '(지운 교실)') + ' · 끌어서 다른 교실로 옮길 수 있어요' : '신청한 교실 · 끌어서 다른 교실로 옮길 수 있어요')
+          + (alts.length ? '\n💡 옮겨도 겹치지 않는 교실(초록): ' + alts.map(o => o.name).join(', ') : '\n💡 옮겨도 겹치지 않는 교실이 표에 없어요')
+          + (hidden.length ? `\n💡 표에 없는 학급 교실 ${hidden.map(h => h.name).join(', ')}도 비어 있어요` : '');
       tip += pinned ? '\n📌 고정됨 (다시 배치해도 그대로) · 오른쪽 클릭으로 풀기' : '\n오른쪽 클릭: 고정하기';
       const byG = {}; ent.forEach(e => (byG[e.l.grade] ||= []).push(e));
       return `<td class="rq res ${pr.length ? 'conf' : moved ? 'moved' : ''}" draggable="true" data-drop="${c.id}" data-drag="${esc(gkey(l0))}|${c.id}" data-ids="${ids.join(' ')}" ${alts.length ? `data-alts="${alts.map(o => o.id).join(' ')}" data-move="${whole ? '' : bad.map(e => e.l.id).join(' ')}"` : ''} title="${esc(tip)}">${pinned ? '<span class="pin" aria-label="고정">📌</span>' : ''}
@@ -1191,8 +1199,8 @@ ${list.map(page).join('\n')}
   document.addEventListener('change', e => { const id = e.target.dataset?.pick; if (!id) return; S.pick ||= new Set(); e.target.checked ? S.pick.add(id) : S.pick.delete(id); render(); });
   // 배치 결과: 끌어다 놓기
   let drag = null;
-  document.addEventListener('dragstart', e => { const t = e.target.closest?.('[data-drag]'); if (!t) return; const v = t.dataset.drag, i = v.lastIndexOf('|'); drag = { key: v.slice(0, i), from: v.slice(i + 1), move: t.dataset.move || '', alts: (t.dataset.alts || '').split(' ') }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', v); t.classList.add('dragging'); });
-  document.addEventListener('dragend', () => { drag = null; document.querySelectorAll('.dragging,.dropon').forEach(x => x.classList.remove('dragging', 'dropon')); });
+  document.addEventListener('dragstart', e => { const t = e.target.closest?.('[data-drag]'); if (!t) return; const v = t.dataset.drag, i = v.lastIndexOf('|'); drag = { key: v.slice(0, i), from: v.slice(i + 1), move: t.dataset.move || '', alts: (t.dataset.alts || '').split(' ') }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', v); t.classList.add('dragging'); if (t.matches('td.rq.res')) altShow(t); });
+  document.addEventListener('dragend', () => { drag = null; altClear(); document.querySelectorAll('.dragging,.dropon').forEach(x => x.classList.remove('dragging', 'dropon')); });
   document.addEventListener('dragover', e => {
     if (!drag) return; const t = e.target.closest?.('[data-drop]'); if (!t) return;
     e.preventDefault(); e.dataTransfer.dropEffect = 'move';
