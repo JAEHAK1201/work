@@ -304,8 +304,11 @@
   let altOn = null;
   const altClear = () => { document.querySelectorAll('.alt-ok').forEach(x => x.classList.remove('alt-ok')); altOn = null; };
   document.addEventListener('mouseover', e => {
-    if (drag || S.pickB) return;   // 끄는 동안 · 블록을 고른 동안에는 그 초록을 그대로 둬요
-    const td = e.target.closest?.('td.rq.res .dot[data-alts]') || e.target.closest?.('td.rq.res'); if (td === altOn) return;
+    if (drag) return;   // 끄는 동안에는 끌기 시작한 것의 초록을 그대로 둬요
+    // 블록 글자 위면 그 블록만, 칸의 다른 곳이면 묶음 전체 기준. 블록을 고른 동안에는 다른 글자에 대면 미리 보여 주고, 벗어나면 고른 블록으로 돌아와요
+    const dot = e.target.closest?.('td.rq.res .dot[data-alts]');
+    if (S.pickB && !dot) { if (!altOn?.matches('.picked')) pickApply(); return; }
+    const td = dot || e.target.closest?.('td.rq.res'); if (td === altOn) return;
     altShow(td);
   });
   // 블록 글자를 누르면 그 블록만 고른 상태: 초록 교실 칸(또는 위 교실 이름)을 누르면 거기로 옮겨요. 다시 누르거나 Esc면 취소
@@ -825,7 +828,7 @@
       return `<td class="rq res ${pr.length ? 'conf' : moved ? 'moved' : ''}" draggable="true" data-drop="${c.id}" data-drag="${esc(gkey(l0))}|${c.id}" data-ids="${ids.join(' ')}" ${alts.length ? `data-alts="${alts.map(o => o.id).join(' ')}" data-move="${whole ? '' : bad.map(e => e.l.id).join(' ')}"` : ''} title="${esc(tip)}">${pinned ? '<span class="pin" aria-label="고정">📌</span>' : ''}
         <b>${esc(l0.teacher)}</b><div class="sj">${esc(l0.subject)}</div>
         <div class="bl">${Object.entries(byG).sort().map(([g, es]) => `<span class="g">${g}학년</span>${es.sort((a, b) => byName(a.l.block, b.l.block)).map(e =>
-          `<i class="dot b${e.l.block} pick" draggable="true" data-act="pickBlock" data-id="${e.l.id}" data-drag="${esc(gkey(l0))}|${c.id}" data-move="${e.l.id}" data-only="1" data-alts="${blockAlts(e)}" title="${e.part ? e.slots.join('·') + '만 이 교실' : e.l.slots.join('·')} · 이 블록만 옮기기: 누르거나 끌면 갈 수 있는 교실이 초록으로 보여요">${e.l.block}</i>${e.part ? `<span class="g">${e.slots.join('·')}</span>` : ''}`).join('')}`).join(' ')}</div>
+          `<i class="dot b${e.l.block} pick" draggable="true" data-act="pickBlock" data-id="${e.l.id}" data-drag="${esc(gkey(l0))}|${c.id}" data-move="${e.l.id}" data-only="1" data-alts="${blockAlts(e)}" title="${e.part ? e.slots.join('·') + '만 이 교실' : e.l.slots.join('·')} \n💡 ${e.l.block}블록만 옮길 수 있는 교실(초록): ${esc(blockAlts(e).split(' ').filter(Boolean).map(id => cols.find(o => o.id === id).name).join(', ') || '없음')}\n누르거나 끌면 이 블록만 옮겨요">${e.l.block}</i>${e.part ? `<span class="g">${e.slots.join('·')}</span>` : ''}`).join('')}`).join(' ')}</div>
         ${moved ? `<div class="from">신청 ${esc(anyRoom(want)?.name || '(지운 교실)')}</div>` : ''}</td>`;
     };
     if (!cols.length) return '';

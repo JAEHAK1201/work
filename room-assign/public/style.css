@@ -352,3 +352,6 @@ input.flin.wide{width:60px;font-size:15px;padding:5px 8px}
 
 .rq .dot.pick[draggable]{cursor:grab}
 .rq .dot.picked{outline:2.5px solid var(--green);outline-offset:1px;transform:scale(1.15)}
+/* 글자 둘레까지 마우스가 닿게 (살짝 벗어나도 그 블록 기준 유지) */
+.rq .dot.pick{position:relative}
+.rq .dot.pick::after{content:"";position:absolute;inset:-6px -2px}
